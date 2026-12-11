@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Advanced-BLA v1.1.1 — Polymorphic Blue Defense Shield</title>
+  <title>Advanced-BLA v1.1.2 — Polymorphic Blue Defense Shield</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -127,7 +127,7 @@
 <body>
   <div class="wrap">
     <header>
-      <span class="badge">v1.1.1 • Pure Python 3 • MIT License</span>
+      <span class="badge">v1.1.2 • Pure Python 3 • MIT License</span>
       <h1>Advanced-BLA</h1>
       <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
     </header>
@@ -200,8 +200,13 @@ advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
       <p class="sub">Client-side obfuscation defeats generic static strippers that rely on shared seeds and raises automated AI analysis cost, but it is not white-box cryptography: runtime hooks (Frida/mitmproxy) or a dedicated per-app AST deobfuscator can still inspect decoded strings. Keep private signing keys offline (ECDSA P-256 public key in app) or move sensitive endpoints behind a backend proxy (e.g., Cloudflare Workers).</p>
     </section>
 
+    <section class="card">
+      <h2>AI-Assisted Development &amp; Audit Disclosure</h2>
+      <p class="sub">Built with AI assistance under the author's architecture and specifications, and checked with automated unit tests and red-team review. Provided as-is under the MIT License — please audit the code yourself and run <code>--dry-run</code> + <code>verify</code> before production use.</p>
+    </section>
+
     <footer>
-      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.1.1
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.1.2
     </footer>
   </div>
 

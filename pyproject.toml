@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "advanced-bla"
-version = "1.1.1"
+version = "1.1.2"
 description = "Polymorphic Blue Defense Shield for Android (Kotlin/R8/APK) & Web (Single-HTML/JS) — pure Python 3 stdlib."
 readme = "README.md"
 license = {text = "MIT"}

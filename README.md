@@ -1,4 +1,4 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.1.1
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.1.2
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*
@@ -93,6 +93,12 @@ advanced-bla harden-web dist/ --honey-sourcemap --apply
 - **How to achieve Zero Client Secrets:**
   1. **Backend / Edge Proxy (100% Zero Client Secret):** Move sensitive endpoints (Form/Database URLs, API Keys, core formulas) behind a server or edge proxy (e.g., **Cloudflare Workers**).
   2. **Asymmetric Verification (Offline Apps):** Keep the **Private Signing Key** strictly offline/server-side and embed only the **Public Key** (e.g., ECDSA P-256) in the APK, paired with **Google Play Integrity API** if defending against APK modding.
+
+---
+
+## 🤖 AI-Assisted Development & Audit Disclosure
+- **Transparency:** This repository was built with AI assistance under the author's architecture, requirements, and specifications, then verified with automated unit tests (`tests/test_advanced_bla.py`) and red-team review.
+- **Your Responsibility:** Provided under the MIT License (as-is, without warranty). Always audit the code yourself and run `--dry-run` + `verify` before applying to production repositories.
 
 ---
 

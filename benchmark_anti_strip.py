@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA v1.1.1 — Automated Anti-Strip & Runtime Equivalence Benchmark
+Advanced-BLA v1.1.2 — Automated Anti-Strip & Runtime Equivalence Benchmark
 Measures:
 1. R8 dictionary & identifier divergence between a private build seed and a public/attacker seed.
 2. Plaintext secret/URL recovery by static regex scan (JS and Kotlin reported separately).
