@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "advanced-bla"
+version = "1.1.0"
+description = "Polymorphic Blue Defense Shield for Android (Kotlin/R8/APK) & Web (Single-HTML/JS) — pure Python 3 stdlib."
+readme = "README.md"
+license = {text = "MIT"}
+authors = [
+  {name = "Sathish Kumar Palanisamy (Magic Sathish)"}
+]
+requires-python = ">=3.9"
+keywords = ["security", "obfuscation", "android", "r8", "proguard", "reverse-engineering", "blue-team", "ai-agents"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Security",
+]
+
+[project.urls]
+Homepage = "https://magicsathish.github.io/Advanced-BLA/"
+Repository = "https://github.com/magicsathish/Advanced-BLA"
+
+[project.scripts]
+advanced-bla = "advanced_bla:main"
+
+[tool.setuptools]
+py-modules = ["advanced_bla"]

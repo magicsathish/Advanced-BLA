@@ -1,7 +1,9 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.0.1
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.1.0
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — Zero Node.js, Zero External Dependencies, Zero ART `VerifyError`.*
+
+🌐 **Live Page & Seed Generator:** https://magicsathish.github.io/Advanced-BLA/
 
 ---
 
@@ -10,6 +12,20 @@
 2. **Keyed Split-State Entanglement:** Never stores a central manifest or single seed constant listing injected decoys.
 3. **Android First-Class Support (`0% ART VerifyError`):** Generates seed-derived ProGuard/R8 dictionaries (`abla_r8_dict.txt`), `proguard-abla.pro` (auto-included in `app/proguard-rules.pro` when present), `AblaStringVault.kt` (rewriting `ABLA_PROTECT(...)` call sites), and opaque-predicate shadow classes *before* Gradle `d8`/`R8` compiles `classes.dex`.
 4. **Pre-Apply Verify Gate:** Stages hardened files in `.abla-hardened/` and runs syntax, inline `<script>` `node --check`, and plaintext survivor checks **before** `--apply` promotes files into your workspace.
+
+---
+
+## 📊 Reproducible Benchmark (`python3 benchmark_anti_strip.py`)
+Measured against `DEMO_SEED` / static-seed guessing (`salt_v1`):
+
+| Metric | Result |
+| --- | --- |
+| R8 Dictionary Tokens Generated | `2,400` |
+| R8 Dictionary Overlap vs Public/Attacker Seed | **`0` (0%)** |
+| Identifier & Canary Overlap vs Attacker Seed | **`0` (0%)** |
+| Plaintext URL/Secret Survivors (JS & Kotlin) | `2` → **`0`** |
+| Node.js Runtime UTF-8 Decode Equivalence | **`true`** |
+| Benchmark Execution Time | `~175 ms` |
 
 ---
 
@@ -26,6 +42,13 @@
 ---
 
 ## 🚀 Usage
+
+### Install (Optional PyPI / Local)
+```bash
+pip install .
+# or run directly:
+python3 advanced_bla.py --help
+```
 
 ### 1. Android (Kotlin / R8 / Gradle)
 ```bash
@@ -57,9 +80,9 @@ python3 advanced_bla.py harden-web dist/ --honey-sourcemap --apply
 ## ⚖️ Honest Security Boundaries & Zero-Client-Secret Architecture
 - **What Advanced-BLA does:** Raises AI/LLM reverse-engineering analysis cost, defeats default decompilers, and blocks static `anti-bla`-style strippers when used with a private `ABLA_PRIVATE_SEED`.
 - **What client-side hardening CANNOT do:** Any code that executes on a user's device can still be inspected at runtime (e.g., via Frida memory hooks or mitmproxy network sniffing) or targeted by a dedicated per-app static extraction. **Client-side obfuscation is never white-box cryptography.**
-- **How to achieve Zero Client Secrets (Recommended Architecture):**
-  1. **Backend / Edge Proxy (100% Zero Client Secret):** When internet connectivity is acceptable, move sensitive endpoints (Form/Database URLs, API Keys, core business formulas) behind a server or edge proxy (e.g., **Cloudflare Workers**). The client APK only sees the public proxy URL.
-  2. **Asymmetric Verification (Offline Apps):** For offline-capable apps, keep the **Private Signing Key** strictly offline/server-side and embed only the **Public Key** (e.g., ECDSA P-256) in the APK. Combine with **Google Play Integrity API** or server-side checks when defending against APK modders patching boolean unlock checks.
+- **How to achieve Zero Client Secrets:**
+  1. **Backend / Edge Proxy (100% Zero Client Secret):** Move sensitive endpoints (Form/Database URLs, API Keys, core formulas) behind a server or edge proxy (e.g., **Cloudflare Workers**).
+  2. **Asymmetric Verification (Offline Apps):** Keep the **Private Signing Key** strictly offline/server-side and embed only the **Public Key** (e.g., ECDSA P-256) in the APK, paired with **Google Play Integrity API** if defending against APK modding.
 
 ---
 

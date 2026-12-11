@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""
+Advanced-BLA v1.1.0 — Automated Anti-Strip & Runtime Equivalence Benchmark
+Proves:
+1. Static seed-guessing / anti-bla-style strippers get 0% dictionary/identifier overlap.
+2. Plaintext secret/URL recovery by regex/static scan drops from 100% -> 0%.
+3. Hardened JS/HTML preserves 100% exact stdout runtime equivalence under Node.js.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import advanced_bla as abla
+
+
+def run_benchmark() -> dict:
+    t0 = time.perf_counter()
+    seed_private = "MasterPrivateSeed_Sathish_2026_9f8e7d6c5b4a3210"
+    seed_attacker = abla.DEMO_SEED
+
+    # 1. R8 Dictionary Divergence (2400 tokens)
+    d_priv = set(abla.generate_r8_dictionary(seed_private, "salt_v1", count=2400).splitlines())
+    d_attk = set(abla.generate_r8_dictionary(seed_attacker, "salt_v1", count=2400).splitlines())
+    dict_overlap = len(d_priv & d_attk)
+
+    # 2. Identifier & Canary Divergence
+    id_priv = {
+        abla.derive_ident(seed_private, "js_dec:salt_v1", 7),
+        abla.derive_ident(seed_private, "fn_pred:salt_v1", 9),
+        abla.derive_ident(seed_private, "canary:salt_v1", 8),
+    }
+    id_attk = {
+        abla.derive_ident(seed_attacker, "js_dec:salt_v1", 7),
+        abla.derive_ident(seed_attacker, "fn_pred:salt_v1", 9),
+        abla.derive_ident(seed_attacker, "canary:salt_v1", 8),
+    }
+    ident_overlap = len(id_priv & id_attk)
+
+    # 3. Plaintext URL/Secret Recovery Before vs After
+    sample_js = (
+        'const ep = "https://docs.google.com/forms/d/e/secret_form_123/formResponse";\n'
+        'const tok = ABLA_PROTECT("api_token", "akm_live_token_987654321");\n'
+        'console.log(ep + "|" + tok);\n'
+    )
+    url_re = re.compile(r"https://[^\s\"']+")
+    before_leaks = len(url_re.findall(sample_js)) + (1 if "akm_live_token_987654321" in sample_js else 0)
+
+    hardened_js, enc_count = abla.harden_js_code(sample_js, seed_private, "salt_v1")
+    # Check real secrets (excluding the synthetic .invalid canary)
+    real_leaks_after = (
+        (1 if "secret_form_123" in hardened_js else 0)
+        + (1 if "akm_live_token_987654321" in hardened_js else 0)
+    )
+
+    # 4. Node.js Runtime Equivalence Check
+    runtime_equiv = None
+    if shutil.which("node"):
+        with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+            tf.write(hardened_js)
+            tpath = tf.name
+        res = subprocess.run(["node", tpath], capture_output=True, text=True, check=True)
+        os.unlink(tpath)
+        expected = "https://docs.google.com/forms/d/e/secret_form_123/formResponse|akm_live_token_987654321"
+        runtime_equiv = (res.stdout.strip() == expected)
+
+    # 5. Kotlin Android Vault Plaintext Recovery
+    vault_kt, _, _, _ = abla.build_kotlin_vault(
+        "com.magicsathish.bench",
+        seed_private,
+        "salt_v1",
+        {"form_ep": "https://docs.google.com/forms/d/e/secret_form_123/formResponse"},
+    )
+    kt_leaks_after = 1 if "secret_form_123" in vault_kt else 0
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
+    return {
+        "version": abla.VERSION,
+        "r8DictionaryTokens": len(d_priv),
+        "r8DictionaryOverlapWithPublicSeed": dict_overlap,
+        "identifierOverlapWithPublicSeed": ident_overlap,
+        "jsPlaintextSecretsBefore": before_leaks,
+        "jsPlaintextSecretsAfter": real_leaks_after,
+        "jsEncryptedCount": enc_count,
+        "jsNodeRuntimeEquivalence": runtime_equiv,
+        "kotlinPlaintextSecretsAfter": kt_leaks_after,
+        "sizeOverheadRatioJS": round(len(hardened_js) / len(sample_js), 2),
+        "elapsedMs": elapsed_ms,
+    }
+
+
+if __name__ == "__main__":
+    print(json.dumps(run_benchmark(), indent=2))

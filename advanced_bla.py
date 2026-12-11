@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA (Advanced Blind LLM Agents) v1.0.0
+Advanced-BLA (Advanced Blind LLM Agents) v1.1.0
 Polymorphic Blue Defense Shield for Android (Kotlin/R8/APK) & Web (Single-HTML/JS).
 Pure Python 3 Stdlib — Zero external runtime dependencies.
 
@@ -25,7 +25,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MIN_SEED_LEN = 32
 DEMO_SEED = "ABLA_INSECURE_DEMO_SEED_DO_NOT_SHIP_IN_PRODUCTION_2026"
 BACKUP_DIR = ".abla-backup"
@@ -768,7 +768,7 @@ def cmd_restore(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="advanced_bla", description="Advanced-BLA v1.0.0 Polymorphic Blue Defense Shield")
+    p = argparse.ArgumentParser(prog="advanced_bla", description="Advanced-BLA v1.1.0 Polymorphic Blue Defense Shield")
     sub = p.add_subparsers(dest="command", required=True)
 
     p_init = sub.add_parser("init-seed", help="Generate a 256-bit CSPRNG .abla-seed file")

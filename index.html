@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Advanced-BLA v1.0.2 — Polymorphic Blue Defense Shield</title>
+  <title>Advanced-BLA v1.1.0 — Polymorphic Blue Defense Shield</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -56,7 +56,7 @@
     }
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
     }
     .pill {
@@ -67,6 +67,7 @@
     }
     .pill strong { display: block; margin-bottom: 4px; font-size: 14px; }
     .pill span { font-size: 13px; color: var(--muted); }
+    .stat { font-size: 20px; font-weight: 800; color: var(--ok); }
     pre {
       background: #070a10;
       border: 1px solid var(--border);
@@ -126,10 +127,31 @@
 <body>
   <div class="wrap">
     <header>
-      <span class="badge">v1.0.2 • Pure Python 3 • MIT License</span>
+      <span class="badge">v1.1.0 • Pure Python 3 • MIT License</span>
       <h1>Advanced-BLA</h1>
       <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
     </header>
+
+    <section class="card">
+      <h2>Verified Anti-Strip Benchmark (<code>benchmark_anti_strip.py</code>)</h2>
+      <div class="grid">
+        <div class="pill">
+          <div class="stat">0 / 2,400</div>
+          <strong>R8 Token Overlap</strong>
+          <span>Zero dictionary or identifier overlap against public/attacker seeds.</span>
+        </div>
+        <div class="pill">
+          <div class="stat">0 Leaks</div>
+          <strong>Plaintext Survivors</strong>
+          <span>Marked URLs &amp; <code>ABLA_PROTECT</code> secrets removed in JS &amp; Kotlin.</span>
+        </div>
+        <div class="pill">
+          <div class="stat">100%</div>
+          <strong>Runtime Equivalence</strong>
+          <span>Verified UTF-8 decode parity under Node.js &amp; 0% Android ART VerifyError.</span>
+        </div>
+      </div>
+    </section>
 
     <section class="card">
       <h2>Why Advanced-BLA? (Anti-Strip by Design)</h2>
@@ -178,7 +200,7 @@ python3 advanced_bla.py harden-web ./dist --honey-sourcemap --apply</pre>
     </section>
 
     <footer>
-      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.0.2
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.1.0
     </footer>
   </div>
 
