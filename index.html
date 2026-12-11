@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Advanced-BLA v1.0.2 — Polymorphic Blue Defense Shield</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #121826;
+      --border: #232d42;
+      --text: #e6edf7;
+      --muted: #93a4bd;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 20px 16px 48px;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+    .badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px;
+      padding: 3px 10px;
+      margin-bottom: 8px;
+    }
+    h1 { font-size: 24px; margin: 0 0 6px; }
+    h2 { font-size: 18px; margin: 0 0 10px; color: var(--accent); }
+    p.sub { margin: 0; color: var(--muted); font-size: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .pill {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+    }
+    .pill strong { display: block; margin-bottom: 4px; font-size: 14px; }
+    .pill span { font-size: 13px; color: var(--muted); }
+    pre {
+      background: #070a10;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      font-size: 12px;
+      color: #cfe3ff;
+      margin: 8px 0 0;
+    }
+    .seed-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    input[type="text"] {
+      flex: 1 1 220px;
+      min-width: 0;
+      background: #070a10;
+      color: var(--ok);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+    }
+    button {
+      background: var(--accent);
+      color: #06101d;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 700;
+      font-size: 13px;
+      cursor: pointer;
+      min-height: 40px;
+    }
+    button.sec {
+      background: #1e293b;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    .warn-note {
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--warn);
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 28px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="badge">v1.0.2 • Pure Python 3 • MIT License</span>
+      <h1>Advanced-BLA</h1>
+      <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
+    </header>
+
+    <section class="card">
+      <h2>Why Advanced-BLA? (Anti-Strip by Design)</h2>
+      <div class="grid">
+        <div class="pill">
+          <strong>Private Build Seed Required</strong>
+          <span>Hard-fails (<code>ERR_MISSING_PRIVATE_SEED</code>) if <code>ABLA_PRIVATE_SEED</code> is missing. Blocks generic <code>anti-bla</code> strippers.</span>
+        </div>
+        <div class="pill">
+          <strong>0% Android ART VerifyError</strong>
+          <span>Generates R8 dictionaries, <code>proguard-abla.pro</code>, and <code>AblaStringVault.kt</code> before Gradle compiles <code>classes.dex</code>.</span>
+        </div>
+        <div class="pill">
+          <strong>Pre-Apply Verify Gate</strong>
+          <span>Stages in <code>.abla-hardened/</code> and runs <code>node --check</code> &amp; plaintext leak checks before promoting files.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Offline 256-bit Private Seed Generator</h2>
+      <p class="sub">Runs 100% locally in your browser via <code>crypto.getRandomValues</code>. Never commit this seed — store it in GitHub Repository Secrets as <code>ABLA_PRIVATE_SEED</code>.</p>
+      <div class="seed-box">
+        <input id="seedOut" type="text" readonly value="Tap Generate to create a 256-bit ABLA_PRIVATE_SEED" aria-label="Generated private seed" />
+        <button type="button" onclick="genSeed()">Generate Seed</button>
+        <button type="button" class="sec" onclick="copySeed()">Copy</button>
+      </div>
+      <div id="seedMsg" class="warn-note">Warning: Never commit <code>.abla-seed</code> or <code>ABLA_PRIVATE_SEED</code> to Git.</div>
+    </section>
+
+    <section class="card">
+      <h2>Quick Start (Android &amp; Web)</h2>
+      <pre>python3 advanced_bla.py init-seed
+python3 advanced_bla.py harden-android ./my-app --dry-run
+python3 advanced_bla.py harden-android ./my-app
+python3 advanced_bla.py verify ./my-app/.abla-hardened
+python3 advanced_bla.py harden-android ./my-app --apply</pre>
+      <pre>python3 advanced_bla.py harden-web ./dist --honey-sourcemap
+python3 advanced_bla.py verify ./dist/.abla-hardened
+python3 advanced_bla.py harden-web ./dist --honey-sourcemap --apply</pre>
+    </section>
+
+    <section class="card">
+      <h2>Honest Security Boundaries</h2>
+      <p class="sub">Client-side hardening raises AI decompiler cost and defeats static strippers, but runtime hooks (Frida/mitmproxy) can still inspect values decoded on the device. Keep private signing keys offline (ECDSA P-256 public key in app) or move sensitive endpoints behind a backend proxy (e.g., Cloudflare Workers).</p>
+    </section>
+
+    <footer>
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.0.2
+    </footer>
+  </div>
+
+  <script>
+    function genSeed() {
+      var arr = new Uint8Array(32);
+      window.crypto.getRandomValues(arr);
+      var hex = '';
+      for (var i = 0; i < arr.length; i++) {
+        hex += arr[i].toString(16).padStart(2, '0');
+      }
+      document.getElementById('seedOut').value = hex;
+      document.getElementById('seedMsg').textContent = '256-bit CSPRNG seed ready. Save ONLY in GitHub Secrets (ABLA_PRIVATE_SEED).';
+    }
+    function copySeed() {
+      var el = document.getElementById('seedOut');
+      if (!el.value || el.value.indexOf('Tap Generate') === 0) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(el.value);
+        document.getElementById('seedMsg').textContent = 'Copied to clipboard. Do NOT commit to Git.';
+      }
+    }
+  </script>
+</body>
+</html>

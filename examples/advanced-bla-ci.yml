@@ -1,0 +1,17 @@
+# Example GitHub Actions integration for Android projects using Advanced-BLA
+# Save ABLA_PRIVATE_SEED in GitHub Repository -> Settings -> Secrets and variables -> Actions
+name: Advanced-BLA Harden & Verify
+on:
+  workflow_dispatch:
+
+jobs:
+  harden:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: Harden Android Source & R8 Rules
+        env:
+          ABLA_PRIVATE_SEED: ${{ secrets.ABLA_PRIVATE_SEED }}
+        run: |
+          python3 advanced_bla.py harden-android . --apply
+          python3 advanced_bla.py verify .
