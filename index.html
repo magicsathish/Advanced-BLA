@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Advanced-BLA v1.1.0 — Polymorphic Blue Defense Shield</title>
+  <title>Advanced-BLA v1.1.1 — Polymorphic Blue Defense Shield</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -127,13 +127,13 @@
 <body>
   <div class="wrap">
     <header>
-      <span class="badge">v1.1.0 • Pure Python 3 • MIT License</span>
+      <span class="badge">v1.1.1 • Pure Python 3 • MIT License</span>
       <h1>Advanced-BLA</h1>
       <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
     </header>
 
     <section class="card">
-      <h2>Verified Anti-Strip Benchmark (<code>benchmark_anti_strip.py</code>)</h2>
+      <h2>Measured Anti-Strip Benchmark (<code>benchmark_anti_strip.py</code>)</h2>
       <div class="grid">
         <div class="pill">
           <div class="stat">0 / 2,400</div>
@@ -143,12 +143,12 @@
         <div class="pill">
           <div class="stat">0 Leaks</div>
           <strong>Plaintext Survivors</strong>
-          <span>Marked URLs &amp; <code>ABLA_PROTECT</code> secrets removed in JS &amp; Kotlin.</span>
+          <span>JS (<code>2 &rarr; 0</code>) &amp; Kotlin (<code>1 &rarr; 0</code>) plaintext URLs/secrets removed.</span>
         </div>
         <div class="pill">
           <div class="stat">100%</div>
-          <strong>Runtime Equivalence</strong>
-          <span>Verified UTF-8 decode parity under Node.js &amp; 0% Android ART VerifyError.</span>
+          <strong>Node.js Decode Parity</strong>
+          <span>Verified UTF-8 decode equivalence under Node.js (<code>~150 ms</code>).</span>
         </div>
       </div>
     </section>
@@ -161,12 +161,12 @@
           <span>Hard-fails (<code>ERR_MISSING_PRIVATE_SEED</code>) if <code>ABLA_PRIVATE_SEED</code> is missing. Blocks generic <code>anti-bla</code> strippers.</span>
         </div>
         <div class="pill">
-          <strong>0% Android ART VerifyError</strong>
-          <span>Generates R8 dictionaries, <code>proguard-abla.pro</code>, and <code>AblaStringVault.kt</code> before Gradle compiles <code>classes.dex</code>.</span>
+          <strong>Android R8 + Active Shadow</strong>
+          <span>Generates R8 dictionaries, <code>proguard-abla.pro</code>, and <code>AblaStringVault.kt</code> entangled with <code>AblaShadow</code>.</span>
         </div>
         <div class="pill">
           <strong>Pre-Apply Verify Gate</strong>
-          <span>Stages in <code>.abla-hardened/</code> and runs <code>node --check</code> &amp; plaintext leak checks before promoting files.</span>
+          <span>Stages in <code>.abla-hardened/</code> and runs balanced-brace, leak, and <code>node --check</code> (when available) checks before applying.</span>
         </div>
       </div>
     </section>
@@ -184,23 +184,24 @@
 
     <section class="card">
       <h2>Quick Start (Android &amp; Web)</h2>
-      <pre>python3 advanced_bla.py init-seed
-python3 advanced_bla.py harden-android ./my-app --dry-run
-python3 advanced_bla.py harden-android ./my-app
-python3 advanced_bla.py verify ./my-app/.abla-hardened
-python3 advanced_bla.py harden-android ./my-app --apply</pre>
-      <pre>python3 advanced_bla.py harden-web ./dist --honey-sourcemap
-python3 advanced_bla.py verify ./dist/.abla-hardened
-python3 advanced_bla.py harden-web ./dist --honey-sourcemap --apply</pre>
+      <pre>pip install .
+advanced-bla init-seed
+advanced-bla harden-android ./my-app --dry-run
+advanced-bla harden-android ./my-app
+advanced-bla verify ./my-app/.abla-hardened
+advanced-bla harden-android ./my-app --apply</pre>
+      <pre>advanced-bla harden-web ./dist --honey-sourcemap
+advanced-bla verify ./dist/.abla-hardened
+advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
     </section>
 
     <section class="card">
       <h2>Honest Security Boundaries</h2>
-      <p class="sub">Client-side hardening raises AI decompiler cost and defeats static strippers, but runtime hooks (Frida/mitmproxy) can still inspect values decoded on the device. Keep private signing keys offline (ECDSA P-256 public key in app) or move sensitive endpoints behind a backend proxy (e.g., Cloudflare Workers).</p>
+      <p class="sub">Client-side obfuscation defeats generic static strippers that rely on shared seeds and raises automated AI analysis cost, but it is not white-box cryptography: runtime hooks (Frida/mitmproxy) or a dedicated per-app AST deobfuscator can still inspect decoded strings. Keep private signing keys offline (ECDSA P-256 public key in app) or move sensitive endpoints behind a backend proxy (e.g., Cloudflare Workers).</p>
     </section>
 
     <footer>
-      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.1.0
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.1.1
     </footer>
   </div>
 
@@ -217,11 +218,26 @@ python3 advanced_bla.py harden-web ./dist --honey-sourcemap --apply</pre>
     }
     function copySeed() {
       var el = document.getElementById('seedOut');
+      var msg = document.getElementById('seedMsg');
       if (!el.value || el.value.indexOf('Tap Generate') === 0) return;
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(el.value);
-        document.getElementById('seedMsg').textContent = 'Copied to clipboard. Do NOT commit to Git.';
+        navigator.clipboard.writeText(el.value).then(function() {
+          msg.textContent = 'Copied to clipboard. Do NOT commit to Git.';
+        }).catch(function() {
+          fallbackCopy(el, msg);
+        });
+      } else {
+        fallbackCopy(el, msg);
       }
+    }
+    function fallbackCopy(el, msg) {
+      el.select();
+      el.setSelectionRange(0, el.value.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      msg.textContent = ok
+        ? 'Copied to clipboard. Do NOT commit to Git.'
+        : 'Clipboard blocked by browser — select the seed box and copy manually.';
     }
   </script>
 </body>

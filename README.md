@@ -1,31 +1,32 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.1.0
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.1.1
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
-*Pure Python 3 Stdlib — Zero Node.js, Zero External Dependencies, Zero ART `VerifyError`.*
+*Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*
 
 🌐 **Live Page & Seed Generator:** https://magicsathish.github.io/Advanced-BLA/
 
 ---
 
 ## Why Advanced-BLA? (Fixing `bla` / `anti-bla` Weaknesses)
-1. **No Global Static Seed (`anti-bla` Immunity):** Every developer uses their own private `ABLA_PRIVATE_SEED` (256-bit CSPRNG). Production hardening **hard-fails (`ERR_MISSING_PRIVATE_SEED`)** if no private seed is provided. Even though this engine is public, your build's R8 dictionary, string keystreams, and shadow state machines are mathematically unique to your secret seed.
-2. **Keyed Split-State Entanglement:** Never stores a central manifest or single seed constant listing injected decoys.
-3. **Android First-Class Support (`0% ART VerifyError`):** Generates seed-derived ProGuard/R8 dictionaries (`abla_r8_dict.txt`), `proguard-abla.pro` (auto-included in `app/proguard-rules.pro` when present), `AblaStringVault.kt` (rewriting `ABLA_PROTECT(...)` call sites), and opaque-predicate shadow classes *before* Gradle `d8`/`R8` compiles `classes.dex`.
-4. **Pre-Apply Verify Gate:** Stages hardened files in `.abla-hardened/` and runs syntax, inline `<script>` `node --check`, and plaintext survivor checks **before** `--apply` promotes files into your workspace.
+1. **No Global Static Seed (`anti-bla` Immunity):** Every developer uses their own private `ABLA_PRIVATE_SEED` (256-bit CSPRNG). Production hardening **hard-fails (`ERR_MISSING_PRIVATE_SEED`)** if no private seed is provided. Even though this engine is open-source, your build's R8 dictionary, identifier names, and canary endpoints are mathematically unique to your secret seed (`0 / 2,400` token overlap against public/attacker seeds).
+2. **Android R8 & Kotlin Support:** Generates seed-derived ProGuard/R8 dictionaries (`abla_r8_dict.txt`), `proguard-abla.pro` (auto-included in `app/proguard-rules.pro` when present), `AblaStringVault.kt` (rewriting `ABLA_PROTECT("key", "value")` call sites), and an actively invoked `AblaShadow*.kt` state machine *before* Gradle `d8`/`R8` compiles `classes.dex`.
+3. **Pre-Apply Verify Gate:** Stages hardened files in `.abla-hardened/` and checks balanced braces, `ABLA_PROTECT(...)` call-site removal, zero seed leaks, and `node --check` (when `node` is present) **before** `--apply` promotes files into your workspace.
 
 ---
 
 ## 📊 Reproducible Benchmark (`python3 benchmark_anti_strip.py`)
-Measured against `DEMO_SEED` / static-seed guessing (`salt_v1`):
+Measured locally against `DEMO_SEED` (`salt_v1`):
 
 | Metric | Result |
 | --- | --- |
 | R8 Dictionary Tokens Generated | `2,400` |
 | R8 Dictionary Overlap vs Public/Attacker Seed | **`0` (0%)** |
 | Identifier & Canary Overlap vs Attacker Seed | **`0` (0%)** |
-| Plaintext URL/Secret Survivors (JS & Kotlin) | `2` → **`0`** |
+| JS Plaintext Secrets (`URL` + `ABLA_PROTECT`) | `2` → **`0`** *(+1 synthetic `.invalid` canary)* |
+| Kotlin Vault Plaintext Secrets | `1` → **`0`** *(with active `AblaShadow` call)* |
 | Node.js Runtime UTF-8 Decode Equivalence | **`true`** |
-| Benchmark Execution Time | `~175 ms` |
+| JS Size Overhead Ratio (micro-sample) | **`~9.0x`** |
+| Benchmark Execution Time | `~150 ms` |
 
 ---
 
@@ -35,6 +36,8 @@ Measured against `DEMO_SEED` / static-seed guessing (`salt_v1`):
 1. Ensure `.gitignore` includes `.abla-seed`, `.env`, `.abla-backup/`, and `.abla-hardened/`.
 2. Generate your personal 256-bit seed locally (**NEVER commit `.abla-seed` or `ABLA_PRIVATE_SEED`**):
    ```bash
+   advanced-bla init-seed
+   # or without installing:
    python3 advanced_bla.py init-seed
    ```
 3. Add the generated seed to your **GitHub Repository Secrets** as `ABLA_PRIVATE_SEED` (or export `ABLA_PRIVATE_SEED="..."` in CI).
@@ -43,7 +46,7 @@ Measured against `DEMO_SEED` / static-seed guessing (`salt_v1`):
 
 ## 🚀 Usage
 
-### Install (Optional PyPI / Local)
+### Install
 ```bash
 pip install .
 # or run directly:
@@ -51,35 +54,42 @@ python3 advanced_bla.py --help
 ```
 
 ### 1. Android (Kotlin / R8 / Gradle)
+Define a local pass-through stub so your app compiles cleanly both **before** hardening and **after** `restore`:
+```kotlin
+fun ABLA_PROTECT(key: String, value: String): String = value
+```
+*(Android uses the 2-argument form `ABLA_PROTECT("key", "value")`; Verify Gate allows stub definitions and only blocks unreplaced `ABLA_PROTECT("...")` call sites.)*
+
 ```bash
 # Step 1: Preview (writes nothing)
-python3 advanced_bla.py harden-android /path/to/android-repo --dry-run
+advanced-bla harden-android /path/to/android-repo --dry-run
 
 # Step 2: Stage to .abla-hardened/ & verify BEFORE applying
-python3 advanced_bla.py harden-android /path/to/android-repo
-python3 advanced_bla.py verify /path/to/android-repo/.abla-hardened
+advanced-bla harden-android /path/to/android-repo
+advanced-bla verify /path/to/android-repo/.abla-hardened
 
 # Step 3: Promote (re-runs Verify Gate automatically before overwriting)
-python3 advanced_bla.py harden-android /path/to/android-repo --apply
+advanced-bla harden-android /path/to/android-repo --apply
 
 # Undo anytime
-python3 advanced_bla.py restore /path/to/android-repo
+advanced-bla restore /path/to/android-repo
 ```
 *(Ensure `app/build.gradle` enables `isMinifyEnabled = true` and references `proguard-rules.pro` or `proguard-abla.pro`.)*
 
 ### 2. Web / Single-HTML / JS
+JS accepts both `ABLA_PROTECT("value")` and `ABLA_PROTECT("key", "value")`, plus automatic `https://` string literal hardening (skipping template literals `` `...` ``, regexes `/.../`, and comments).
 ```bash
-python3 advanced_bla.py harden-web dist/ --dry-run
-python3 advanced_bla.py harden-web dist/ --honey-sourcemap
-python3 advanced_bla.py verify dist/.abla-hardened
-python3 advanced_bla.py harden-web dist/ --honey-sourcemap --apply
+advanced-bla harden-web dist/ --dry-run
+advanced-bla harden-web dist/ --honey-sourcemap
+advanced-bla verify dist/.abla-hardened
+advanced-bla harden-web dist/ --honey-sourcemap --apply
 ```
 
 ---
 
 ## ⚖️ Honest Security Boundaries & Zero-Client-Secret Architecture
-- **What Advanced-BLA does:** Raises AI/LLM reverse-engineering analysis cost, defeats default decompilers, and blocks static `anti-bla`-style strippers when used with a private `ABLA_PRIVATE_SEED`.
-- **What client-side hardening CANNOT do:** Any code that executes on a user's device can still be inspected at runtime (e.g., via Frida memory hooks or mitmproxy network sniffing) or targeted by a dedicated per-app static extraction. **Client-side obfuscation is never white-box cryptography.**
+- **What Advanced-BLA does:** Defeats generic `anti-bla`-style static strippers that rely on a shared/known seed (`0/2,400` R8 dictionary & identifier overlap), hides plaintext URL/API literals from naive regex scans, and raises automated LLM/decompiler analysis cost.
+- **What client-side obfuscation CANNOT do:** Any string decoded on a user's device can still be inspected at runtime (via **Frida** memory hooks or **mitmproxy** network sniffing) or extracted by a **dedicated per-app static/AST deobfuscator** written specifically against that build's decoder function. **Client-side obfuscation is never white-box cryptography.**
 - **How to achieve Zero Client Secrets:**
   1. **Backend / Edge Proxy (100% Zero Client Secret):** Move sensitive endpoints (Form/Database URLs, API Keys, core formulas) behind a server or edge proxy (e.g., **Cloudflare Workers**).
   2. **Asymmetric Verification (Offline Apps):** Keep the **Private Signing Key** strictly offline/server-side and embed only the **Public Key** (e.g., ECDSA P-256) in the APK, paired with **Google Play Integrity API** if defending against APK modding.

@@ -9,9 +9,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Advanced-BLA
+        run: pip install --no-cache-dir git+https://github.com/magicsathish/Advanced-BLA.git@main
       - name: Harden Android Source & R8 Rules
         env:
           ABLA_PRIVATE_SEED: ${{ secrets.ABLA_PRIVATE_SEED }}
         run: |
-          python3 advanced_bla.py harden-android . --apply
-          python3 advanced_bla.py verify .
+          advanced-bla harden-android . --apply
+          advanced-bla verify .
+      # - name: Build Release APK (after hardening)
+      #   run: ./gradlew assembleRelease

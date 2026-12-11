@@ -26,6 +26,33 @@ class TestAdvancedBLA(unittest.TestCase):
             self.assertEqual(res.returncode, 2)
             self.assertIn("ERR_MISSING_PRIVATE_SEED", res.stderr)
 
+    def test_target_dir_seed_resolution_and_weak_seed_reject(self):
+        env = os.environ.copy()
+        env.pop("ABLA_PRIVATE_SEED", None)
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as other_cwd:
+            proj = Path(tmp)
+            (proj / ".abla-seed").write_text("short_seed\n", encoding="utf-8")
+            (proj / "app.js").write_text('const a = "https://example.com/api/v1/test";\n', encoding="utf-8")
+            res_weak = subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(proj), "--dry-run"],
+                cwd=other_cwd,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_weak.returncode, 2)
+            self.assertIn("ERR_WEAK_PRIVATE_SEED", res_weak.stderr)
+
+            (proj / ".abla-seed").write_text("TargetSeed_" + "a" * 32 + "\n", encoding="utf-8")
+            res_ok = subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(proj), "--dry-run"],
+                cwd=other_cwd,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_ok.returncode, 0)
+
     def test_init_seed_checks_target_parent_gitignore(self):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp) / "repo"
@@ -53,7 +80,7 @@ class TestAdvancedBLA(unittest.TestCase):
         d2 = abla.generate_r8_dictionary("seed_beta__" + "y" * 32, "salt1", count=50)
         self.assertNotEqual(d1, d2)
 
-    def test_android_harden_rewrites_protect_and_restores(self):
+    def test_android_harden_stub_duplicate_keys_shadow_cleanup_and_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp)
             pkg_dir = proj / "app/src/main/kotlin/com/magicsathish/demo"
@@ -62,8 +89,17 @@ class TestAdvancedBLA(unittest.TestCase):
             main_kt = pkg_dir / "MainActivity.kt"
             main_kt.write_text(
                 'package com.magicsathish.demo\n'
+                'fun ABLA_PROTECT(key: String, value: String): String = value\n'
                 'class MainActivity {\n'
-                '    val ep = ABLA_PROTECT("form_ep", "https://example.com/secret")\n'
+                '    val ep1 = ABLA_PROTECT("ep", "https://example.com/secret1")\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            other_kt = pkg_dir / "Other.kt"
+            other_kt.write_text(
+                'package com.magicsathish.demo\n'
+                'class Other {\n'
+                '    val ep2 = ABLA_PROTECT("ep", "https://example.com/secret2")\n'
                 '}\n',
                 encoding="utf-8",
             )
@@ -74,9 +110,20 @@ class TestAdvancedBLA(unittest.TestCase):
                 [sys.executable, str(ROOT / "advanced_bla.py"), "harden-android", str(proj), "--apply"],
                 env=env, capture_output=True, text=True, check=True,
             )
-            self.assertNotIn("https://example.com/secret", main_kt.read_text(encoding="utf-8"))
-            self.assertIn("AblaStringVault.get_form_ep()", main_kt.read_text(encoding="utf-8"))
+            self.assertNotIn("https://example.com/secret1", main_kt.read_text(encoding="utf-8"))
+            self.assertNotIn("https://example.com/secret2", other_kt.read_text(encoding="utf-8"))
+            vault_text = (pkg_dir / "AblaStringVault.kt").read_text(encoding="utf-8")
+            self.assertIn("get_ep()", vault_text)
+            self.assertIn("get_ep_2()", vault_text)
+            self.assertIn(".evaluateState(", vault_text)
             self.assertIn("proguard-abla.pro", (proj / "app/proguard-rules.pro").read_text(encoding="utf-8"))
+
+            # Second apply must not accumulate stale AblaShadow*.kt files
+            subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-android", str(proj), "--apply"],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(len(list(pkg_dir.glob("AblaShadow*.kt"))), 1)
 
             subprocess.run(
                 [sys.executable, str(ROOT / "advanced_bla.py"), "restore", str(proj)],
@@ -84,17 +131,20 @@ class TestAdvancedBLA(unittest.TestCase):
             )
             self.assertIn("ABLA_PROTECT", main_kt.read_text(encoding="utf-8"))
             self.assertFalse((pkg_dir / "AblaStringVault.kt").exists())
+            self.assertFalse((proj / ".abla-hardened").exists())
 
-    def test_web_harden_single_quotes_json_script_and_idempotent(self):
+    def test_web_harden_template_regex_json_script_and_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             html_file = Path(tmp) / "index.html"
             html_file.write_text(
                 '<!doctype html><html><body>\n'
                 '<script type="application/json">{"url":"https://keep.example.com/data"}</script>\n'
                 '<script data-src="local">\n'
+                "function ABLA_PROTECT(k, v) { return v === undefined ? k : v; }\n"
                 "const u1 = 'https://docs.google.com/forms/d/e/single123/formResponse';\n"
                 'const u2 = ABLA_PROTECT(\'tok\', "https://unused.example/x") && ABLA_PROTECT(\'my_key\');\n'
-                'const tpl = "<script>ok<\\/script>";\n'
+                'const tpl = `https://keep-tpl.example.com/${u1.length}`;\n'
+                'const re = /["\']/g;\n'
                 '</script></body></html>\n',
                 encoding="utf-8",
             )
@@ -107,6 +157,8 @@ class TestAdvancedBLA(unittest.TestCase):
             )
             hardened = html_file.read_text(encoding="utf-8")
             self.assertIn('{"url":"https://keep.example.com/data"}', hardened)
+            self.assertIn('`https://keep-tpl.example.com/${u1.length}`', hardened)
+            self.assertIn('/["\']/g', hardened)
             self.assertNotIn("https://docs.google.com/forms/d/e/single123/formResponse", hardened)
             self.assertNotIn("my_key", hardened)
 

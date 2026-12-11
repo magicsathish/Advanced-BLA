@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA v1.1.0 — Automated Anti-Strip & Runtime Equivalence Benchmark
-Proves:
-1. Static seed-guessing / anti-bla-style strippers get 0% dictionary/identifier overlap.
-2. Plaintext secret/URL recovery by regex/static scan drops from 100% -> 0%.
-3. Hardened JS/HTML preserves 100% exact stdout runtime equivalence under Node.js.
+Advanced-BLA v1.1.1 — Automated Anti-Strip & Runtime Equivalence Benchmark
+Measures:
+1. R8 dictionary & identifier divergence between a private build seed and a public/attacker seed.
+2. Plaintext secret/URL recovery by static regex scan (JS and Kotlin reported separately).
+3. Hardened JS runtime stdout equivalence under Node.js (when Node.js is installed).
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import shutil
 import subprocess
 import tempfile
 import time
-from pathlib import Path
 
 import advanced_bla as abla
 
@@ -44,21 +43,22 @@ def run_benchmark() -> dict:
     }
     ident_overlap = len(id_priv & id_attk)
 
-    # 3. Plaintext URL/Secret Recovery Before vs After
+    # 3. JS Plaintext URL/Secret Recovery Before vs After
     sample_js = (
         'const ep = "https://docs.google.com/forms/d/e/secret_form_123/formResponse";\n'
         'const tok = ABLA_PROTECT("api_token", "akm_live_token_987654321");\n'
         'console.log(ep + "|" + tok);\n'
     )
     url_re = re.compile(r"https://[^\s\"']+")
-    before_leaks = len(url_re.findall(sample_js)) + (1 if "akm_live_token_987654321" in sample_js else 0)
+    js_before_leaks = len(url_re.findall(sample_js)) + (1 if "akm_live_token_987654321" in sample_js else 0)
 
     hardened_js, enc_count = abla.harden_js_code(sample_js, seed_private, "salt_v1")
-    # Check real secrets (excluding the synthetic .invalid canary)
-    real_leaks_after = (
+    # Real secrets only (hardened_js intentionally injects one synthetic .invalid decoy canary)
+    js_leaks_after = (
         (1 if "secret_form_123" in hardened_js else 0)
         + (1 if "akm_live_token_987654321" in hardened_js else 0)
     )
+    synthetic_canaries_injected = hardened_js.count(".invalid/v1/auth")
 
     # 4. Node.js Runtime Equivalence Check
     runtime_equiv = None
@@ -72,13 +72,14 @@ def run_benchmark() -> dict:
         runtime_equiv = (res.stdout.strip() == expected)
 
     # 5. Kotlin Android Vault Plaintext Recovery
-    vault_kt, _, _, _ = abla.build_kotlin_vault(
+    vault_kt, shadow_kt, shadow_cls, _ = abla.build_kotlin_vault(
         "com.magicsathish.bench",
         seed_private,
         "salt_v1",
-        {"form_ep": "https://docs.google.com/forms/d/e/secret_form_123/formResponse"},
+        [("form_ep", "https://docs.google.com/forms/d/e/secret_form_123/formResponse")],
     )
     kt_leaks_after = 1 if "secret_form_123" in vault_kt else 0
+    shadow_invoked = f"{shadow_cls}.evaluateState" in vault_kt and "fun evaluateState" in shadow_kt
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
     return {
@@ -86,11 +87,14 @@ def run_benchmark() -> dict:
         "r8DictionaryTokens": len(d_priv),
         "r8DictionaryOverlapWithPublicSeed": dict_overlap,
         "identifierOverlapWithPublicSeed": ident_overlap,
-        "jsPlaintextSecretsBefore": before_leaks,
-        "jsPlaintextSecretsAfter": real_leaks_after,
+        "jsPlaintextSecretsBefore": js_before_leaks,
+        "jsPlaintextSecretsAfter": js_leaks_after,
         "jsEncryptedCount": enc_count,
+        "syntheticCanariesInjected": synthetic_canaries_injected,
         "jsNodeRuntimeEquivalence": runtime_equiv,
+        "kotlinPlaintextSecretsBefore": 1,
         "kotlinPlaintextSecretsAfter": kt_leaks_after,
+        "kotlinShadowEntangled": shadow_invoked,
         "sizeOverheadRatioJS": round(len(hardened_js) / len(sample_js), 2),
         "elapsedMs": elapsed_ms,
     }
