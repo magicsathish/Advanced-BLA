@@ -1,4 +1,4 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.1.2
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.0
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*
@@ -8,7 +8,7 @@
 ---
 
 ## Why Advanced-BLA? (Fixing `bla` / `anti-bla` Weaknesses)
-1. **No Global Static Seed (`anti-bla` Immunity):** Every developer uses their own private `ABLA_PRIVATE_SEED` (256-bit CSPRNG). Production hardening **hard-fails (`ERR_MISSING_PRIVATE_SEED`)** if no private seed is provided. Even though this engine is open-source, your build's R8 dictionary, identifier names, and canary endpoints are mathematically unique to your secret seed (`0 / 2,400` token overlap against public/attacker seeds).
+1. **No Global Static Seed (`anti-bla` Immunity):** Every developer uses their own private `ABLA_PRIVATE_SEED` (256-bit CSPRNG (with entropy & repetition validation)). Production hardening **hard-fails (`ERR_MISSING_PRIVATE_SEED`)** if no private seed is provided. Even though this engine is open-source, your build's R8 dictionary, identifier names, and canary endpoints are mathematically unique to your secret seed (`0 / 2,400` token overlap against public/attacker seeds).
 2. **Android R8 & Kotlin Support:** Generates seed-derived ProGuard/R8 dictionaries (`abla_r8_dict.txt`), `proguard-abla.pro` (auto-included in `app/proguard-rules.pro` when present), `AblaStringVault.kt` (rewriting `ABLA_PROTECT("key", "value")` call sites), and an actively invoked `AblaShadow*.kt` state machine *before* Gradle `d8`/`R8` compiles `classes.dex`.
 3. **Pre-Apply Verify Gate:** Stages hardened files in `.abla-hardened/` and checks balanced braces, `ABLA_PROTECT(...)` call-site removal, zero seed leaks, and `node --check` (when `node` is present) **before** `--apply` promotes files into your workspace.
 
@@ -77,7 +77,7 @@ advanced-bla restore /path/to/android-repo
 *(Ensure `app/build.gradle` enables `isMinifyEnabled = true` and references `proguard-rules.pro` or `proguard-abla.pro`.)*
 
 ### 2. Web / Single-HTML / JS
-JS accepts both `ABLA_PROTECT("value")` and `ABLA_PROTECT("key", "value")`, plus automatic `https://` string literal hardening (skipping template literals `` `...` ``, regexes `/.../`, and comments).
+JS accepts both `ABLA_PROTECT("value")` and `ABLA_PROTECT("key", "value")`, plus automatic `https://`, `wss://`, and simple non-interpolated template URLs string literal hardening (skipping template literals `` `...` ``, regexes `/.../`, and comments).
 ```bash
 advanced-bla harden-web dist/ --dry-run
 advanced-bla harden-web dist/ --honey-sourcemap

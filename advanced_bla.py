@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA (Advanced Blind LLM Agents) v1.1.2
+Advanced-BLA (Advanced Blind LLM Agents) v1.2.0
 Polymorphic Blue Defense Shield for Android (Kotlin/R8/APK) & Web (Single-HTML/JS).
 Pure Python 3 Stdlib — Zero external runtime dependencies.
 
@@ -14,6 +14,7 @@ import argparse
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -22,10 +23,11 @@ import subprocess
 import sys
 import tempfile
 from html.parser import HTMLParser
+from collections import Counter
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-VERSION = "1.1.2"
+VERSION = "1.2.0"
 MIN_SEED_LEN = 32
 DEMO_SEED = "ABLA_INSECURE_DEMO_SEED_DO_NOT_SHIP_IN_PRODUCTION_2026"
 BACKUP_DIR = ".abla-backup"
@@ -46,16 +48,44 @@ class AblaError(Exception):
         self.exit_code = exit_code
 
 
+def validate_seed_quality(seed: str, source_label: str) -> None:
+    """Validates seed length, character diversity, non-repetition, and Shannon entropy."""
+    if len(seed) < MIN_SEED_LEN:
+        raise AblaError(
+            "ERR_WEAK_PRIVATE_SEED",
+            f"{source_label} must be at least {MIN_SEED_LEN} characters (got {len(seed)}).",
+            exit_code=2,
+        )
+    if len(set(seed)) < 8:
+        raise AblaError(
+            "ERR_WEAK_PRIVATE_SEED",
+            f"{source_label} has too few unique characters ({len(set(seed))} < 8). Use `advanced-bla init-seed`.",
+            exit_code=2,
+        )
+    for k in range(1, 5):
+        unit = seed[:k]
+        if seed == (unit * (len(seed) // k + 1))[:len(seed)]:
+            raise AblaError(
+                "ERR_WEAK_PRIVATE_SEED",
+                f"{source_label} uses a trivial repeating pattern. Use `advanced-bla init-seed`.",
+                exit_code=2,
+            )
+    counts = Counter(seed)
+    n = len(seed)
+    entropy = -sum((c / n) * math.log2(c / n) for c in counts.values())
+    if entropy < 2.8:
+        raise AblaError(
+            "ERR_WEAK_PRIVATE_SEED",
+            f"{source_label} entropy too low ({entropy:.2f} bits/char < 2.80). Use a 256-bit CSPRNG seed.",
+            exit_code=2,
+        )
+
+
 def resolve_seed(allow_demo: bool = False, target_dir: Optional[Path] = None) -> Tuple[str, bool]:
     """Enforces Kerckhoffs's Principle: hard-fails unless ABLA_PRIVATE_SEED is set."""
     env_seed = os.environ.get("ABLA_PRIVATE_SEED", "").strip()
     if env_seed:
-        if len(env_seed) < MIN_SEED_LEN:
-            raise AblaError(
-                "ERR_WEAK_PRIVATE_SEED",
-                f"ABLA_PRIVATE_SEED must be at least {MIN_SEED_LEN} characters (got {len(env_seed)}).",
-                exit_code=2,
-            )
+        validate_seed_quality(env_seed, "ABLA_PRIVATE_SEED")
         return env_seed, False
 
     candidates: List[Path] = []
@@ -69,12 +99,7 @@ def resolve_seed(allow_demo: bool = False, target_dir: Optional[Path] = None) ->
     for seed_file in candidates:
         if seed_file.is_file():
             file_seed = seed_file.read_text(encoding="utf-8").strip()
-            if len(file_seed) < MIN_SEED_LEN:
-                raise AblaError(
-                    "ERR_WEAK_PRIVATE_SEED",
-                    f"{seed_file} must be at least {MIN_SEED_LEN} characters (got {len(file_seed)}).",
-                    exit_code=2,
-                )
+            validate_seed_quality(file_seed, str(seed_file))
             return file_seed, False
 
     if allow_demo:
@@ -368,6 +393,10 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
         manifest_path = backup_root / "created_files.json"
         if manifest_path.is_file():
             created_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        hashes_path = backup_root / "backup_hashes.json"
+        backup_hashes: Dict[str, str] = {}
+        if hashes_path.is_file():
+            backup_hashes = json.loads(hashes_path.read_text(encoding="utf-8"))
 
         # Remove any stale AblaShadow*.kt from earlier runs before writing the new one
         if pkg_dir.is_dir():
@@ -385,12 +414,14 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
                 if not bkp.exists():
                     bkp.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(dest, bkp)
+                    backup_hashes[rel] = hashlib.sha256(dest.read_bytes()).hexdigest()
             else:
                 if rel not in created_manifest:
                     created_manifest.append(rel)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(content, encoding="utf-8")
         manifest_path.write_text(json.dumps(created_manifest), encoding="utf-8")
+        hashes_path.write_text(json.dumps(backup_hashes, indent=2), encoding="utf-8")
 
     print(json.dumps({
         "status": "APPLIED" if args.apply else "STAGED",
@@ -564,9 +595,24 @@ def harden_js_code(js_text: str, seed: str, build_salt: str, encrypt_urls: bool 
             out.append(js_text[i:end_r])
             i = end_r
             continue
-        # Template literal (`...`) — preserve verbatim so ${...} & multiline strings are never mangled
+        # Template literal (`...`) — encrypt simple single-line https:// or wss:// URLs without ${...}; preserve interpolated ones verbatim
         if ch == "`":
             end_t = _scan_template_literal_end(js_text, i)
+            inner_tpl = js_text[i + 1:end_t - 1]
+            if (
+                encrypt_urls
+                and "${" not in inner_tpl
+                and "\n" not in inner_tpl
+                and "\r" not in inner_tpl
+                and "\\" not in inner_tpl
+                and inner_tpl.startswith(("https://", "wss://"))
+                and len(inner_tpl) >= 12
+                and not any(x in inner_tpl for x in ["w3.org", "schemas.android.com", "xmlns"])
+            ):
+                replacements += 1
+                out.append(encode_literal(inner_tpl, replacements))
+                i = end_t
+                continue
             out.append(js_text[i:end_t])
             i = end_t
             continue
@@ -597,8 +643,8 @@ def harden_js_code(js_text: str, seed: str, build_salt: str, encrypt_urls: bool 
                 inner = js_text[i + 1:j]
                 if (
                     encrypt_urls
-                    and inner.startswith("https://")
-                    and len(inner) >= 16
+                    and inner.startswith(("https://", "wss://"))
+                    and len(inner) >= 12
                     and "\\" not in inner
                     and not any(x in inner for x in ["w3.org", "schemas.android.com", "xmlns"])
                 ):
@@ -753,20 +799,27 @@ def cmd_harden_web(args: argparse.Namespace) -> int:
         manifest_path = backup_root / "created_files.json"
         if manifest_path.is_file():
             created_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        hashes_path = backup_root / "backup_hashes.json"
+        backup_hashes: Dict[str, str] = {}
+        if hashes_path.is_file():
+            backup_hashes = json.loads(hashes_path.read_text(encoding="utf-8"))
 
         for rel, content in planned.items():
+            rel_key = rel.as_posix()
             dest = root_dir / rel
-            if dest.exists() and str(rel) not in created_manifest:
+            if dest.exists() and rel_key not in created_manifest and str(rel) not in created_manifest:
                 bkp = backup_root / rel
                 if not bkp.exists():
                     bkp.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(dest, bkp)
+                    backup_hashes[rel_key] = hashlib.sha256(dest.read_bytes()).hexdigest()
             else:
-                if str(rel) not in created_manifest:
-                    created_manifest.append(str(rel))
+                if rel_key not in created_manifest:
+                    created_manifest.append(rel_key)
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(content, encoding="utf-8")
         manifest_path.write_text(json.dumps(created_manifest), encoding="utf-8")
+        hashes_path.write_text(json.dumps(backup_hashes, indent=2), encoding="utf-8")
 
     print(json.dumps({
         "status": "APPLIED" if args.apply else "STAGED",
@@ -893,37 +946,88 @@ def cmd_verify(args: argparse.Namespace) -> int:
     return 0 if not errors else 1
 
 
+def _safe_resolve_under_root(root_resolved: Path, rel_str: str) -> Path:
+    """Rejects absolute paths, '..' traversal, symlinks, and escapes outside root."""
+    if not rel_str or not isinstance(rel_str, str):
+        raise AblaError("ERR_RESTORE_PATH_VIOLATION", f"Invalid empty restore path: {rel_str!r}")
+    rel_path = Path(rel_str)
+    if rel_path.is_absolute() or ".." in rel_path.parts:
+        raise AblaError("ERR_RESTORE_PATH_VIOLATION", f"Unsafe restore path rejected: {rel_str}")
+    cur = root_resolved
+    for part in rel_path.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise AblaError("ERR_RESTORE_PATH_VIOLATION", f"Symlink path rejected during restore: {cur}")
+    resolved = cur.resolve()
+    if not resolved.is_relative_to(root_resolved):
+        raise AblaError("ERR_RESTORE_PATH_VIOLATION", f"Path escapes project root: {rel_str}")
+    return resolved
+
+
 def cmd_restore(args: argparse.Namespace) -> int:
     target = Path(args.target).resolve()
     root = target.parent if target.is_file() else target
-    backup_root = root / BACKUP_DIR
-    if not backup_root.is_dir():
-        raise AblaError("ERR_NO_BACKUP", f"No {BACKUP_DIR} found under {root}")
+    root_resolved = root.resolve()
+    backup_root = root_resolved / BACKUP_DIR
+    if not backup_root.is_dir() or backup_root.is_symlink():
+        raise AblaError("ERR_NO_BACKUP", f"No valid {BACKUP_DIR} found under {root_resolved}")
 
-    restored = 0
+    # Phase 1: Pre-flight validation of ALL manifest paths, symlinks, and SHA-256 backup hashes BEFORE mutating root
+    created_targets: List[Path] = []
     created_manifest = backup_root / "created_files.json"
     if created_manifest.is_file():
-        for rel in json.loads(created_manifest.read_text(encoding="utf-8")):
-            p = root / rel
-            if p.exists():
-                p.unlink()
-                restored += 1
+        manifest_list = json.loads(created_manifest.read_text(encoding="utf-8"))
+        for rel in manifest_list:
+            created_targets.append(_safe_resolve_under_root(root_resolved, rel))
 
-    for bkp in backup_root.rglob("*"):
-        if not bkp.is_file() or bkp.name == "created_files.json":
+    hashes_path = backup_root / "backup_hashes.json"
+    backup_hashes: Optional[Dict[str, str]] = None
+    if hashes_path.is_file():
+        backup_hashes = json.loads(hashes_path.read_text(encoding="utf-8"))
+
+    restore_pairs: List[Tuple[Path, Path]] = []
+    for bkp in sorted(backup_root.rglob("*")):
+        if bkp.is_symlink():
+            raise AblaError("ERR_RESTORE_PATH_VIOLATION", f"Symlink found inside backup: {bkp}")
+        if not bkp.is_file() or bkp.name in {"created_files.json", "backup_hashes.json"}:
             continue
         rel = bkp.relative_to(backup_root)
-        dest = root / rel
+        rel_posix = rel.as_posix()
+        dest = _safe_resolve_under_root(root_resolved, rel_posix)
+        if backup_hashes is not None:
+            expected_hash = backup_hashes.get(rel_posix) or backup_hashes.get(str(rel))
+            if not expected_hash:
+                raise AblaError("ERR_BACKUP_HASH_MISMATCH", f"Missing SHA-256 manifest entry for backup file: {rel_posix}")
+            actual_hash = hashlib.sha256(bkp.read_bytes()).hexdigest()
+            if actual_hash != expected_hash:
+                raise AblaError(
+                    "ERR_BACKUP_HASH_MISMATCH",
+                    f"Backup integrity check failed for {rel_posix} (expected {expected_hash[:12]}..., got {actual_hash[:12]}...). Restore aborted.",
+                )
+        restore_pairs.append((bkp, dest))
+
+    # Phase 2: Execute verified restore
+    restored = 0
+    for p in created_targets:
+        if p.exists():
+            p.unlink()
+            restored += 1
+
+    for bkp, dest in restore_pairs:
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(bkp, dest)
         restored += 1
 
     shutil.rmtree(backup_root)
-    stage_root = root / STAGING_DIR
+    stage_root = root_resolved / STAGING_DIR
     if stage_root.exists():
         shutil.rmtree(stage_root)
 
-    print(json.dumps({"status": "RESTORED", "itemsProcessed": restored}, indent=2))
+    print(json.dumps({
+        "status": "RESTORED",
+        "sha256Verified": backup_hashes is not None,
+        "itemsProcessed": restored,
+    }, indent=2))
     return 0
 
 

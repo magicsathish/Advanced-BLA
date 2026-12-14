@@ -26,6 +26,22 @@ class TestAdvancedBLA(unittest.TestCase):
             self.assertEqual(res.returncode, 2)
             self.assertIn("ERR_MISSING_PRIVATE_SEED", res.stderr)
 
+    def test_low_entropy_and_repeating_seed_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "app.js").write_text('const a = "https://example.com/api/v1/test";\n', encoding="utf-8")
+            for bad_seed in ["a" * 40, "abcd" * 10, "12341234123412341234123412341234"]:
+                env = os.environ.copy()
+                env["ABLA_PRIVATE_SEED"] = bad_seed
+                res = subprocess.run(
+                    [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", tmp, "--dry-run"],
+                    cwd=tmp,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(res.returncode, 2)
+                self.assertIn("ERR_WEAK_PRIVATE_SEED", res.stderr)
+
     def test_target_dir_seed_resolution_and_weak_seed_reject(self):
         env = os.environ.copy()
         env.pop("ABLA_PRIVATE_SEED", None)
@@ -43,7 +59,7 @@ class TestAdvancedBLA(unittest.TestCase):
             self.assertEqual(res_weak.returncode, 2)
             self.assertIn("ERR_WEAK_PRIVATE_SEED", res_weak.stderr)
 
-            (proj / ".abla-seed").write_text("TargetSeed_" + "a" * 32 + "\n", encoding="utf-8")
+            (proj / ".abla-seed").write_text("TargetSeed_" + "aBcDeFgHiJkLmNoPqRsTuVwXyZ012345" + "\n", encoding="utf-8")
             res_ok = subprocess.run(
                 [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(proj), "--dry-run"],
                 cwd=other_cwd,
@@ -125,15 +141,16 @@ class TestAdvancedBLA(unittest.TestCase):
             )
             self.assertEqual(len(list(pkg_dir.glob("AblaShadow*.kt"))), 1)
 
-            subprocess.run(
+            res_res = subprocess.run(
                 [sys.executable, str(ROOT / "advanced_bla.py"), "restore", str(proj)],
                 env=env, capture_output=True, text=True, check=True,
             )
+            self.assertTrue(json.loads(res_res.stdout)["sha256Verified"])
             self.assertIn("ABLA_PROTECT", main_kt.read_text(encoding="utf-8"))
             self.assertFalse((pkg_dir / "AblaStringVault.kt").exists())
             self.assertFalse((proj / ".abla-hardened").exists())
 
-    def test_web_harden_template_regex_json_script_and_idempotent(self):
+    def test_web_harden_wss_simple_template_regex_json_script_and_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
             html_file = Path(tmp) / "index.html"
             html_file.write_text(
@@ -142,8 +159,10 @@ class TestAdvancedBLA(unittest.TestCase):
                 '<script data-src="local">\n'
                 "function ABLA_PROTECT(k, v) { return v === undefined ? k : v; }\n"
                 "const u1 = 'https://docs.google.com/forms/d/e/single123/formResponse';\n"
+                'const ws1 = "wss://socket.example.com/v1/stream";\n'
+                'const simpleTpl = `https://simple-template.example.com/v1/ping`;\n'
                 'const u2 = ABLA_PROTECT(\'tok\', "https://unused.example/x") && ABLA_PROTECT(\'my_key\');\n'
-                'const tpl = `https://keep-tpl.example.com/${u1.length}`;\n'
+                'const interpTpl = `https://keep-tpl.example.com/${u1.length}`;\n'
                 'const re = /["\']/g;\n'
                 '</script></body></html>\n',
                 encoding="utf-8",
@@ -160,6 +179,8 @@ class TestAdvancedBLA(unittest.TestCase):
             self.assertIn('`https://keep-tpl.example.com/${u1.length}`', hardened)
             self.assertIn('/["\']/g', hardened)
             self.assertNotIn("https://docs.google.com/forms/d/e/single123/formResponse", hardened)
+            self.assertNotIn("wss://socket.example.com/v1/stream", hardened)
+            self.assertNotIn("https://simple-template.example.com/v1/ping", hardened)
             self.assertNotIn("my_key", hardened)
 
             r_ver = subprocess.run(
@@ -181,6 +202,63 @@ class TestAdvancedBLA(unittest.TestCase):
                 env=env, capture_output=True, text=True, check=True,
             )
             self.assertIn("single123", html_file.read_text(encoding="utf-8"))
+
+    def test_restore_rejects_path_traversal_symlink_and_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "proj"
+            root.mkdir()
+            js_file = root / "app.js"
+            js_file.write_text('const u = "https://example.com/api/v1/key";\n', encoding="utf-8")
+            env = os.environ.copy()
+            env["ABLA_PRIVATE_SEED"] = "TestPrivateSeed_MagicSathish_2026_SecureKey_999"
+            subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(root), "--apply"],
+                env=env, capture_output=True, text=True, check=True,
+            )
+
+            # 1. Tamper backup file -> must abort with ERR_BACKUP_HASH_MISMATCH
+            bkp_js = root / ".abla-backup/app.js"
+            orig_bkp = bkp_js.read_text(encoding="utf-8")
+            bkp_js.write_text("// tampered\n", encoding="utf-8")
+            res_hash = subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "restore", str(root)],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertNotEqual(res_hash.returncode, 0)
+            self.assertIn("ERR_BACKUP_HASH_MISMATCH", res_hash.stderr)
+            bkp_js.write_text(orig_bkp, encoding="utf-8")
+
+            # 2. Inject traversal in created_files.json -> must abort with ERR_RESTORE_PATH_VIOLATION
+            manifest = root / ".abla-backup/created_files.json"
+            orig_manifest = manifest.read_text(encoding="utf-8")
+            manifest.write_text('["../outside.txt"]', encoding="utf-8")
+            res_trav = subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "restore", str(root)],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertNotEqual(res_trav.returncode, 0)
+            self.assertIn("ERR_RESTORE_PATH_VIOLATION", res_trav.stderr)
+            manifest.write_text(orig_manifest, encoding="utf-8")
+
+            # 3. Inject symlink in backup -> must abort with ERR_RESTORE_PATH_VIOLATION
+            outside = Path(tmp) / "outside_target.txt"
+            outside.write_text("keep_me", encoding="utf-8")
+            sym_bkp = root / ".abla-backup/evil_link.txt"
+            sym_bkp.symlink_to(outside)
+            res_sym = subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "restore", str(root)],
+                env=env, capture_output=True, text=True,
+            )
+            self.assertNotEqual(res_sym.returncode, 0)
+            self.assertIn("ERR_RESTORE_PATH_VIOLATION", res_sym.stderr)
+            sym_bkp.unlink()
+
+            # 4. Clean restore succeeds
+            res_ok = subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "restore", str(root)],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(json.loads(res_ok.stdout)["status"], "RESTORED")
 
 
 if __name__ == "__main__":

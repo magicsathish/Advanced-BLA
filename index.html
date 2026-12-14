@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Advanced-BLA v1.1.2 — Polymorphic Blue Defense Shield</title>
+  <title>Advanced-BLA v1.2.0 — Polymorphic Blue Defense Shield</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -127,7 +127,7 @@
 <body>
   <div class="wrap">
     <header>
-      <span class="badge">v1.1.2 • Pure Python 3 • MIT License</span>
+      <span class="badge">v1.2.0 • Pure Python 3 • MIT License</span>
       <h1>Advanced-BLA</h1>
       <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
     </header>
@@ -206,7 +206,7 @@ advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
     </section>
 
     <footer>
-      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.1.2
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.2.0
     </footer>
   </div>
 
@@ -219,7 +219,7 @@ advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
         hex += arr[i].toString(16).padStart(2, '0');
       }
       document.getElementById('seedOut').value = hex;
-      document.getElementById('seedMsg').textContent = '256-bit CSPRNG seed ready. Save ONLY in GitHub Secrets (ABLA_PRIVATE_SEED).';
+      document.getElementById('seedMsg').textContent = '256-bit CSPRNG (with entropy & repetition validation) seed ready. Save ONLY in GitHub Secrets (ABLA_PRIVATE_SEED).';
     }
     function copySeed() {
       var el = document.getElementById('seedOut');
