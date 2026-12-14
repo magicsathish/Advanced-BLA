@@ -1,4 +1,4 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.3
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.4
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*
@@ -35,11 +35,11 @@ Generates **3 fresh 256-bit CSPRNG seeds** per run (`csprng_multi_seed`) and com
 | Benchmark Execution Time | `~145 ms` |
 
 <details>
-<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.3)</summary>
+<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.4)</summary>
 
 ```json
 {
-  "version": "1.2.3",
+  "version": "1.2.4",
   "seedMode": "csprng_multi_seed",
   "seedPairsTested": 3,
   "r8DictionaryTokens": 2400,
@@ -124,7 +124,7 @@ advanced-bla harden-web dist/ --honey-sourcemap --apply
 This repository ships with [`AGENTS.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/AGENTS.md) and [`SKILL.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/SKILL.md) so any AI coding assistant can follow the exact closed-loop rules automatically. Copy and paste this prompt into ChatGPT, Gemini, Claude, or Cursor:
 
 ```text
-Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.3 into my project using the mandatory 4-step workflow (--dry-run -> stage -> verify -> --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets.
+Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.4 into my project using the mandatory 4-step workflow (--dry-run -> stage -> verify -> --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets.
 ```
 
 ---
