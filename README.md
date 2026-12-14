@@ -1,17 +1,20 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.2
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.3
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*
 
-🌐 **Live Page & Seed Generator:** https://magicsathish.github.io/Advanced-BLA/  
-🔗 **Quick Links:** [GitHub Repository](https://github.com/magicsathish/Advanced-BLA) • [Benchmark Script](https://github.com/magicsathish/Advanced-BLA/blob/main/benchmark_anti_strip.py) • [Unit Tests (9/9)](https://github.com/magicsathish/Advanced-BLA/blob/main/tests/test_advanced_bla.py) • [Releases](https://github.com/magicsathish/Advanced-BLA/releases) • [Issues](https://github.com/magicsathish/Advanced-BLA/issues)
+🌐 **Live Page, Manual & Seed Generator:** https://magicsathish.github.io/Advanced-BLA/  
+🔗 **Quick Links:** [GitHub Repository](https://github.com/magicsathish/Advanced-BLA) • [Benchmark Script](https://github.com/magicsathish/Advanced-BLA/blob/main/benchmark_anti_strip.py) • [Unit Tests (9/9)](https://github.com/magicsathish/Advanced-BLA/blob/main/tests/test_advanced_bla.py) • [CI Example](https://github.com/magicsathish/Advanced-BLA/blob/main/examples/advanced-bla-ci.yml) • [Releases](https://github.com/magicsathish/Advanced-BLA/releases) • [Issues](https://github.com/magicsathish/Advanced-BLA/issues)
 
 ---
 
-## Why Advanced-BLA? (Fixing `bla` / `anti-bla` Weaknesses)
-1. **No Global Static Seed (`anti-bla` Immunity):** Every developer uses their own private `ABLA_PRIVATE_SEED` (256-bit CSPRNG with entropy & repetition validation). Production hardening **hard-fails (`ERR_MISSING_PRIVATE_SEED`)** if no private seed is provided or if it fails quality checks. Even though this engine is open-source, your build's R8 dictionary, identifier names, and canary endpoints are mathematically unique to your secret seed (`0 / 2,400` token overlap against public/attacker seeds).
-2. **Android R8 & Kotlin Support:** Generates seed-derived ProGuard/R8 dictionaries (`abla_r8_dict.txt`), `proguard-abla.pro` (auto-included in `app/proguard-rules.pro` when present), `AblaStringVault.kt` (rewriting `ABLA_PROTECT("key", "value")` call sites), and an actively invoked `AblaShadow*.kt` state machine *before* Gradle `d8`/`R8` compiles `classes.dex`.
-3. **Pre-Apply Verify Gate & Safe Restore:** Stages hardened files in `.abla-hardened/` and checks balanced braces, `ABLA_PROTECT(...)` call-site removal, zero seed leaks, and `node --check` (when `node` is present) **before** `--apply` promotes files into your workspace. `restore` enforces path/symlink traversal safety and verifies SHA-256 `backup_hashes.json` manifests (preserving backward compatibility with `v1.1.x` backups).
+## 🛡️ 6 Defense Methods (How Advanced-BLA Works)
+1. **Private Seed & Entropy Guard (`init-seed`):** Requires a 256-bit CSPRNG `ABLA_PRIVATE_SEED` with Shannon entropy (`>= 2.8`) & repetition validation. Production hardening **hard-fails (`ERR_MISSING_PRIVATE_SEED`)** if missing or weak, blocking generic `anti-bla` strippers.
+2. **Polymorphic R8 Dictionary (`abla_r8_dict.txt` + `proguard-abla.pro`):** Generates **2,400** seed-unique ProGuard/R8 tokens (`0 / 2,400` overlap vs `DEMO_SEED` or any other seed) and auto-links rules into `app/proguard-rules.pro`.
+3. **Kotlin String Vault & Active Shadow (`AblaStringVault.kt` + `AblaShadow*.kt`):** XOR-encrypts `ABLA_PROTECT("key", "value")` call sites into a polymorphic vault entangled with an actively invoked `AblaShadow` state machine so R8 cannot strip it.
+4. **Web & Single-HTML Polymorphic Shield (`harden-web`):** Encrypts `ABLA_PROTECT(...)`, `https://`, `wss://`, and simple non-interpolated template URLs inside `.js` and `<script>` blocks while safely skipping interpolated templates (`` `...${...}...` ``), `/regex/`, and comments.
+5. **Synthetic Canaries & Honey Sourcemaps (`--honey-sourcemap`):** Injects seed-derived `.invalid` canary endpoints and optional decoy `.map` sourcemaps to waste automated scrapers' and LLM decompilers' time without affecting runtime behavior.
+6. **Pre-Apply Verify Gate & SHA-256 Safe Restore (`verify` + `restore`):** Stages hardened files in `.abla-hardened/`, runs balanced-brace, leak-check, and `node --check` before `--apply`, and enforces path/symlink traversal safety + SHA-256 `backup_hashes.json` verification on `restore` (preserving backward compatibility with `v1.1.x` backups).
 
 ---
 
@@ -32,11 +35,11 @@ Generates **3 fresh 256-bit CSPRNG seeds** per run (`csprng_multi_seed`) and com
 | Benchmark Execution Time | `~145 ms` |
 
 <details>
-<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.2)</summary>
+<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.3)</summary>
 
 ```json
 {
-  "version": "1.2.2",
+  "version": "1.2.3",
   "seedMode": "csprng_multi_seed",
   "seedPairsTested": 3,
   "r8DictionaryTokens": 2400,
@@ -51,8 +54,8 @@ Generates **3 fresh 256-bit CSPRNG seeds** per run (`csprng_multi_seed`) and com
   "kotlinPlaintextSecretsBefore": 1,
   "kotlinPlaintextSecretsAfter": 0,
   "kotlinShadowEntangled": true,
-  "sizeOverheadRatioJS": 8.52,
-  "elapsedMs": 155.25
+  "sizeOverheadRatioJS": 8.61,
+  "elapsedMs": 159.56
 }
 ```
 </details>
@@ -74,7 +77,7 @@ Generates **3 fresh 256-bit CSPRNG seeds** per run (`csprng_multi_seed`) and com
 
 ---
 
-## 🚀 Usage
+## 📖 Developer User Manual (Android, Web, CI & Restore)
 
 ### Install
 ```bash
@@ -101,13 +104,13 @@ advanced-bla verify /path/to/android-repo/.abla-hardened
 # Step 3: Promote (re-runs Verify Gate automatically before overwriting)
 advanced-bla harden-android /path/to/android-repo --apply
 
-# Undo anytime
+# Step 4: Undo anytime after build
 advanced-bla restore /path/to/android-repo
 ```
-*(Ensure `app/build.gradle` enables `isMinifyEnabled = true` and references `proguard-rules.pro` or `proguard-abla.pro`.)*
+*(Ensure `app/build.gradle` enables `isMinifyEnabled = true` and references `proguard-rules.pro` or `proguard-abla.pro`. For GitHub Actions, see [`examples/advanced-bla-ci.yml`](https://github.com/magicsathish/Advanced-BLA/blob/main/examples/advanced-bla-ci.yml).)*
 
 ### 2. Web / Single-HTML / JS
-JS accepts both `ABLA_PROTECT("value")` and `ABLA_PROTECT("key", "value")`, plus automatic `https://`, `wss://`, and simple non-interpolated template URL string literal hardening (skipping interpolated template literals `` `...${...}...` ``, regexes `/.../`, and comments).
+JS accepts both `ABLA_PROTECT("value")` and `ABLA_PROTECT("key", "value")`, plus automatic `https://`, `wss://`, and simple non-interpolated template URLs string literal hardening:
 ```bash
 advanced-bla harden-web dist/ --dry-run
 advanced-bla harden-web dist/ --honey-sourcemap
@@ -117,10 +120,19 @@ advanced-bla harden-web dist/ --honey-sourcemap --apply
 
 ---
 
+## 🤖 Use With Any AI Coding Agent (Copy-Paste Prompt)
+This repository ships with [`AGENTS.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/AGENTS.md) and [`SKILL.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/SKILL.md) so any AI coding assistant can follow the exact closed-loop rules automatically. Copy and paste this prompt into ChatGPT, Gemini, Claude, or Cursor:
+
+```text
+Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.3 into my project using the mandatory 4-step workflow (--dry-run -> stage -> verify -> --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets.
+```
+
+---
+
 ## ⚖️ Threat Model & Honest Security Boundaries
-- **What Advanced-BLA protects against:** Naive plaintext/regex secret scans (`https://`, `wss://`, simple template URLs, `ABLA_PROTECT`), generic `anti-bla`-style static strippers that assume a shared/discoverable seed (`0/2,400` R8 dictionary & identifier overlap), and casual automated LLM decompilation.
+- **What Advanced-BLA does:** Defeats generic `anti-bla`-style static strippers that rely on a shared/known seed (`0/2,400` R8 dictionary & identifier overlap), hides plaintext URL/API literals from naive regex scans, and raises automated LLM/decompiler analysis cost.
 - **What client-side obfuscation CANNOT stop:** Any string decoded on a user's device can still be inspected at runtime (via **Frida** memory hooks or **mitmproxy** network sniffing) or extracted by a **dedicated per-app static/AST deobfuscator** written specifically against that build's decoder function. **Client-side obfuscation is never white-box cryptography.**
-- **Recommended Zero-Client-Secret architecture:**
+- **How to achieve Zero Client Secrets:**
   1. **Backend / Edge Proxy (100% Zero Client Secret):** Move sensitive endpoints (Form/Database URLs, API Keys, core formulas) behind a server or edge proxy (e.g., **Cloudflare Workers**).
   2. **Asymmetric Verification (Offline Apps):** Keep the **Private Signing Key** strictly offline/server-side and embed only the **Public Key** (e.g., ECDSA P-256) in the APK, paired with **Google Play Integrity API** if defending against APK modding.
 

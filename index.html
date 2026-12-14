@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Advanced-BLA v1.2.2 — Polymorphic Blue Defense Shield</title>
+  <title>Advanced-BLA v1.2.3 — Polymorphic Blue Defense Shield</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -166,7 +166,7 @@
 <body>
   <div class="wrap">
     <header>
-      <span class="badge">v1.2.2 • Pure Python 3 Stdlib • Zero Dependencies • MIT License</span>
+      <span class="badge">v1.2.3 • Pure Python 3 Stdlib • Zero Dependencies • MIT License</span>
       <h1>Advanced-BLA</h1>
       <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
       <div class="nav-links">
@@ -198,9 +198,9 @@
         </div>
       </div>
       <details>
-        <summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.2)</summary>
+        <summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.3)</summary>
         <pre>{
-  "version": "1.2.2",
+  "version": "1.2.3",
   "seedMode": "csprng_multi_seed",
   "seedPairsTested": 3,
   "r8DictionaryTokens": 2400,
@@ -251,16 +251,60 @@
     </section>
 
     <section class="card">
-      <h2>Quick Start (Android &amp; Web)</h2>
+      <h2>6 Defense Methods (How Advanced-BLA Works)</h2>
+      <div class="grid">
+        <div class="pill">
+          <strong>1. Private Seed &amp; Entropy Guard</strong>
+          <span>Requires a 256-bit CSPRNG <code>ABLA_PRIVATE_SEED</code> with Shannon entropy &amp; repetition checks. Hard-fails if missing.</span>
+        </div>
+        <div class="pill">
+          <strong>2. Polymorphic R8 Dictionary</strong>
+          <span>Generates 2,400 seed-unique ProGuard/R8 tokens (<code>0 / 2,400</code> overlap) and links <code>proguard-abla.pro</code>.</span>
+        </div>
+        <div class="pill">
+          <strong>3. Kotlin Vault &amp; Active Shadow</strong>
+          <span>XOR-encrypts <code>ABLA_PROTECT&#40;"key", "val")</code> into <code>AblaStringVault.kt</code>, entangled with <code>AblaShadow</code> so R8 keeps it.</span>
+        </div>
+        <div class="pill">
+          <strong>4. Web &amp; Single-HTML Shield</strong>
+          <span>Encrypts <code>ABLA_PROTECT&#40;...)</code>, <code>https://</code>, <code>wss://</code>, and simple template URLs while skipping <code>${...}</code> templates &amp; regexes.</span>
+        </div>
+        <div class="pill">
+          <strong>5. Canaries &amp; Honey Sourcemaps</strong>
+          <span>Injects seed-derived <code>.invalid</code> canary endpoints and optional decoy <code>.map</code> files (<code>--honey-sourcemap</code>) to waste scraper time.</span>
+        </div>
+        <div class="pill">
+          <strong>6. Verify Gate &amp; Safe Restore</strong>
+          <span>Stages in <code>.abla-hardened/</code>, runs brace-balance, leak &amp; <code>node --check</code> before <code>--apply</code>, and verifies SHA-256 + path safety on <code>restore</code>.</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Developer User Manual (Android, Web, CI &amp; Restore)</h2>
+      <p class="sub"><strong>Step 1 — Install &amp; Seed:</strong> Add <code>.abla-seed</code>, <code>.env</code>, <code>.abla-backup/</code>, and <code>.abla-hardened/</code> to <code>.gitignore</code>, then generate your private seed locally or above.</p>
+      <p class="sub" style="margin-top:8px;"><strong>Step 2 — Android (Kotlin / R8):</strong> Add the pass-through stub <code>fun ABLA_PROTECT&#40;key: String, value: String): String = value</code>, enable <code>isMinifyEnabled = true</code> in Gradle, then run:</p>
       <pre>pip install .
 advanced-bla init-seed
 advanced-bla harden-android ./my-app --dry-run
 advanced-bla harden-android ./my-app
 advanced-bla verify ./my-app/.abla-hardened
 advanced-bla harden-android ./my-app --apply</pre>
+      <p class="sub" style="margin-top:8px;"><strong>Step 3 — Web / Single-HTML &amp; Rollback:</strong> Harden <code>dist/</code>, or restore original source anytime (and see <a href="https://github.com/magicsathish/Advanced-BLA/blob/main/examples/advanced-bla-ci.yml" target="_blank" rel="noopener"><code>examples/advanced-bla-ci.yml</code></a> for GitHub Actions):</p>
       <pre>advanced-bla harden-web ./dist --honey-sourcemap
 advanced-bla verify ./dist/.abla-hardened
-advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
+advanced-bla harden-web ./dist --honey-sourcemap --apply
+advanced-bla restore ./my-app</pre>
+    </section>
+
+    <section class="card">
+      <h2>Use With Any AI Coding Agent (Copy Prompt)</h2>
+      <p class="sub">Repo includes <a href="https://github.com/magicsathish/Advanced-BLA/blob/main/AGENTS.md" target="_blank" rel="noopener"><code>AGENTS.md</code></a> &amp; <a href="https://github.com/magicsathish/Advanced-BLA/blob/main/SKILL.md" target="_blank" rel="noopener"><code>SKILL.md</code></a>. Copy this prompt into ChatGPT, Gemini, Claude, or Cursor to integrate Advanced-BLA automatically:</p>
+      <pre id="aiPromptOut">Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.3 into my project using the mandatory 4-step workflow (--dry-run -&gt; stage -&gt; verify -&gt; --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets.</pre>
+      <div class="seed-box" style="margin-top:10px;">
+        <button type="button" onclick="copyAiPrompt()">Copy AI Prompt</button>
+      </div>
+      <div id="aiPromptMsg" class="warn-note">Works with any AI assistant — zero network calls or tracking on this page.</div>
     </section>
 
     <section class="card">
@@ -278,7 +322,7 @@ advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
     </section>
 
     <footer>
-      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.2.2 •
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.2.3 •
       <a href="https://github.com/magicsathish/Advanced-BLA" target="_blank" rel="noopener">GitHub</a> •
       <a href="https://github.com/magicsathish/Advanced-BLA/releases" target="_blank" rel="noopener">Releases</a> •
       <a href="https://github.com/magicsathish/Advanced-BLA/issues" target="_blank" rel="noopener">Issues</a>
@@ -308,6 +352,21 @@ advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
         });
       } else {
         fallbackCopy(el, msg);
+      }
+    }
+    function copyAiPrompt() {
+      var pre = document.getElementById('aiPromptOut');
+      var msg = document.getElementById('aiPromptMsg');
+      var text = pre ? pre.textContent : '';
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function() {
+          msg.textContent = 'AI prompt copied! Paste it into your AI coding assistant.';
+        }).catch(function() {
+          msg.textContent = 'Clipboard blocked — select the prompt box above and copy manually.';
+        });
+      } else {
+        msg.textContent = 'Clipboard unavailable — select the prompt box above and copy manually.';
       }
     }
     function fallbackCopy(el, msg) {
