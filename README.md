@@ -1,4 +1,4 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.0
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.1
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Advanced-BLA v1.2.0 — Polymorphic Blue Defense Shield</title>
+  <title>Advanced-BLA v1.2.1 — Polymorphic Blue Defense Shield</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -23,6 +23,8 @@
       color: var(--text);
       line-height: 1.55;
     }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
     .wrap {
       max-width: 880px;
       margin: 0 auto;
@@ -47,6 +49,26 @@
     h1 { font-size: 24px; margin: 0 0 6px; }
     h2 { font-size: 18px; margin: 0 0 10px; color: var(--accent); }
     p.sub { margin: 0; color: var(--muted); font-size: 14px; }
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .nav-pill {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+      background: #1a2335;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 11px;
+    }
+    .nav-pill:hover {
+      border-color: var(--accent);
+      text-decoration: none;
+    }
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -77,6 +99,16 @@
       font-size: 12px;
       color: #cfe3ff;
       margin: 8px 0 0;
+    }
+    details {
+      margin-top: 12px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    details summary {
+      cursor: pointer;
+      color: var(--accent);
+      font-weight: 600;
     }
     .seed-box {
       display: flex;
@@ -116,6 +148,13 @@
       font-size: 12px;
       color: var(--warn);
     }
+    ul.tm {
+      margin: 8px 0 0;
+      padding-left: 18px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    ul.tm li { margin-bottom: 6px; }
     footer {
       text-align: center;
       color: var(--muted);
@@ -127,30 +166,59 @@
 <body>
   <div class="wrap">
     <header>
-      <span class="badge">v1.2.0 • Pure Python 3 • MIT License</span>
+      <span class="badge">v1.2.1 • Pure Python 3 Stdlib • Zero Dependencies • MIT License</span>
       <h1>Advanced-BLA</h1>
       <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
+      <div class="nav-links">
+        <a class="nav-pill" href="https://github.com/magicsathish/Advanced-BLA" target="_blank" rel="noopener">GitHub Repository</a>
+        <a class="nav-pill" href="https://github.com/magicsathish/Advanced-BLA/blob/main/benchmark_anti_strip.py" target="_blank" rel="noopener">Benchmark Script</a>
+        <a class="nav-pill" href="https://github.com/magicsathish/Advanced-BLA/blob/main/tests/test_advanced_bla.py" target="_blank" rel="noopener">Unit Tests (9/9)</a>
+        <a class="nav-pill" href="https://github.com/magicsathish/Advanced-BLA/issues" target="_blank" rel="noopener">Report Issue / Bug</a>
+      </div>
     </header>
 
     <section class="card">
-      <h2>Measured Anti-Strip Benchmark (<code>benchmark_anti_strip.py</code>)</h2>
+      <h2>Measured Anti-Strip Benchmark (<a href="https://github.com/magicsathish/Advanced-BLA/blob/main/benchmark_anti_strip.py" target="_blank" rel="noopener"><code>benchmark_anti_strip.py</code></a>)</h2>
+      <p class="sub" style="margin-bottom:10px;">Generates 3 fresh 256-bit CSPRNG seeds per run and compares 2,400 R8 tokens, identifiers, and canary URLs against the public <code>DEMO_SEED</code> and across seeds.</p>
       <div class="grid">
         <div class="pill">
           <div class="stat">0 / 2,400</div>
           <strong>R8 Token Overlap</strong>
-          <span>Zero dictionary or identifier overlap against public/attacker seeds.</span>
+          <span>Zero dictionary or identifier overlap across 3 CSPRNG seeds and <code>DEMO_SEED</code>.</span>
         </div>
         <div class="pill">
           <div class="stat">0 Leaks</div>
           <strong>Plaintext Survivors</strong>
-          <span>JS (<code>2 &rarr; 0</code>) &amp; Kotlin (<code>1 &rarr; 0</code>) plaintext URLs/secrets removed.</span>
+          <span>JS (<code>3 &rarr; 0</code>, incl. <code>wss://</code> &amp; simple template URLs) &amp; Kotlin (<code>1 &rarr; 0</code>).</span>
         </div>
         <div class="pill">
           <div class="stat">100%</div>
           <strong>Node.js Decode Parity</strong>
-          <span>Verified UTF-8 decode equivalence under Node.js (<code>~150 ms</code>).</span>
+          <span>Verified UTF-8 decode equivalence under Node.js (<code>~145 ms</code>).</span>
         </div>
       </div>
+      <details>
+        <summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.1)</summary>
+        <pre>{
+  "version": "1.2.1",
+  "seedMode": "csprng_multi_seed",
+  "seedPairsTested": 3,
+  "r8DictionaryTokens": 2400,
+  "r8DictionaryOverlapWithPublicSeed": 0,
+  "maxPairwiseR8OverlapAcrossCsprngSeeds": 0,
+  "identifierOverlapWithPublicSeed": 0,
+  "jsPlaintextSecretsBefore": 3,
+  "jsPlaintextSecretsAfter": 0,
+  "jsEncryptedCount": 3,
+  "syntheticCanariesInjected": 1,
+  "jsNodeRuntimeEquivalence": true,
+  "kotlinPlaintextSecretsBefore": 1,
+  "kotlinPlaintextSecretsAfter": 0,
+  "kotlinShadowEntangled": true,
+  "sizeOverheadRatioJS": 8.6,
+  "elapsedMs": 143.26
+}</pre>
+      </details>
     </section>
 
     <section class="card">
@@ -158,22 +226,22 @@
       <div class="grid">
         <div class="pill">
           <strong>Private Build Seed Required</strong>
-          <span>Hard-fails (<code>ERR_MISSING_PRIVATE_SEED</code>) if <code>ABLA_PRIVATE_SEED</code> is missing. Blocks generic <code>anti-bla</code> strippers.</span>
+          <span>Hard-fails (<code>ERR_MISSING_PRIVATE_SEED</code>) if <code>ABLA_PRIVATE_SEED</code> is missing or fails entropy/repetition checks. Blocks generic <code>anti-bla</code> strippers that rely on a known global seed.</span>
         </div>
         <div class="pill">
           <strong>Android R8 + Active Shadow</strong>
-          <span>Generates R8 dictionaries, <code>proguard-abla.pro</code>, and <code>AblaStringVault.kt</code> entangled with <code>AblaShadow</code>.</span>
+          <span>Generates R8 dictionaries, <code>proguard-abla.pro</code>, and <code>AblaStringVault.kt</code> entangled with <code>AblaShadow</code> so R8 cannot strip it.</span>
         </div>
         <div class="pill">
-          <strong>Pre-Apply Verify Gate</strong>
-          <span>Stages in <code>.abla-hardened/</code> and runs balanced-brace, leak, and <code>node --check</code> (when available) checks before applying.</span>
+          <strong>Pre-Apply Verify Gate &amp; Safe Restore</strong>
+          <span>Stages in <code>.abla-hardened/</code>, runs <code>node --check</code> &amp; leak checks before <code>--apply</code>, and verifies SHA-256 hashes + path/symlink safety on <code>restore</code>.</span>
         </div>
       </div>
     </section>
 
     <section class="card">
       <h2>Offline 256-bit Private Seed Generator</h2>
-      <p class="sub">Runs 100% locally in your browser via <code>crypto.getRandomValues</code>. Never commit this seed — store it in GitHub Repository Secrets as <code>ABLA_PRIVATE_SEED</code>.</p>
+      <p class="sub">Runs 100% locally in your browser via <code>window.crypto.getRandomValues</code> — <strong>zero network calls, zero localStorage, zero analytics</strong> (<a href="https://github.com/magicsathish/Advanced-BLA/blob/main/index.html" target="_blank" rel="noopener">inspect <code>index.html</code> source</a>). Store ONLY in GitHub Repository Secrets as <code>ABLA_PRIVATE_SEED</code>.</p>
       <div class="seed-box">
         <input id="seedOut" type="text" readonly value="Tap Generate to create a 256-bit ABLA_PRIVATE_SEED" aria-label="Generated private seed" />
         <button type="button" onclick="genSeed()">Generate Seed</button>
@@ -196,17 +264,24 @@ advanced-bla harden-web ./dist --honey-sourcemap --apply</pre>
     </section>
 
     <section class="card">
-      <h2>Honest Security Boundaries</h2>
-      <p class="sub">Client-side obfuscation defeats generic static strippers that rely on shared seeds and raises automated AI analysis cost, but it is not white-box cryptography: runtime hooks (Frida/mitmproxy) or a dedicated per-app AST deobfuscator can still inspect decoded strings. Keep private signing keys offline (ECDSA P-256 public key in app) or move sensitive endpoints behind a backend proxy (e.g., Cloudflare Workers).</p>
+      <h2>Threat Model &amp; Honest Security Boundaries</h2>
+      <ul class="tm">
+        <li><strong>What Advanced-BLA protects against:</strong> Naive plaintext/regex secret scans (<code>https://</code>, <code>wss://</code>, simple template URLs, <code>ABLA_PROTECT</code>), generic <code>anti-bla</code> strippers that assume a shared/discoverable seed, and casual automated LLM decompilation.</li>
+        <li><strong>What client-side obfuscation CANNOT stop:</strong> Any string decoded on a user's device can still be inspected at runtime (via <strong>Frida</strong> memory hooks or <strong>mitmproxy</strong> network sniffing) or extracted by a <strong>dedicated per-app static/AST deobfuscator</strong> targeting that specific build's decoder. Client-side obfuscation is never white-box cryptography.</li>
+        <li><strong>Recommended Zero-Client-Secret architecture:</strong> Keep private signing keys strictly offline/server-side (embed only an ECDSA P-256 public key in the APK) or move sensitive endpoints behind a backend/edge proxy (e.g., Cloudflare Workers).</li>
+      </ul>
     </section>
 
     <section class="card">
       <h2>AI-Assisted Development &amp; Audit Disclosure</h2>
-      <p class="sub">Built with AI assistance under the author's architecture and specifications, and checked with automated unit tests and red-team review. Provided as-is under the MIT License — please audit the code yourself and run <code>--dry-run</code> + <code>verify</code> before production use.</p>
+      <p class="sub">Built with AI assistance under the author's architecture and specifications, and checked with automated unit tests (9/9) and red-team review. Provided as-is under the MIT License — please audit the code yourself and run <code>--dry-run</code> + <code>verify</code> before production use.</p>
     </section>
 
     <footer>
-      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.2.0
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.2.1 •
+      <a href="https://github.com/magicsathish/Advanced-BLA" target="_blank" rel="noopener">GitHub</a> •
+      <a href="https://github.com/magicsathish/Advanced-BLA/releases" target="_blank" rel="noopener">Releases</a> •
+      <a href="https://github.com/magicsathish/Advanced-BLA/issues" target="_blank" rel="noopener">Issues</a>
     </footer>
   </div>
 
