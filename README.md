@@ -1,4 +1,4 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.4
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.5
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*
@@ -35,11 +35,11 @@ Generates **3 fresh 256-bit CSPRNG seeds** per run (`csprng_multi_seed`) and com
 | Benchmark Execution Time | `~145 ms` |
 
 <details>
-<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.4)</summary>
+<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.5)</summary>
 
 ```json
 {
-  "version": "1.2.4",
+  "version": "1.2.5",
   "seedMode": "csprng_multi_seed",
   "seedPairsTested": 3,
   "r8DictionaryTokens": 2400,
@@ -124,7 +124,7 @@ advanced-bla harden-web dist/ --honey-sourcemap --apply
 This repository ships with [`AGENTS.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/AGENTS.md) and [`SKILL.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/SKILL.md) so any AI coding assistant can follow the exact closed-loop rules automatically. Copy and paste this prompt into ChatGPT, Gemini, Claude, or Cursor:
 
 ```text
-Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.4 into my project using the mandatory 4-step workflow (--dry-run -> stage -> verify -> --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets.
+Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.5 into my project using the mandatory 4-step workflow (--dry-run -> stage -> verify -> --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets.
 ```
 
 ---
@@ -135,6 +135,7 @@ Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL
 - **How to achieve Zero Client Secrets:**
   1. **Backend / Edge Proxy (100% Zero Client Secret):** Move sensitive endpoints (Form/Database URLs, API Keys, core formulas) behind a server or edge proxy (e.g., **Cloudflare Workers**).
   2. **Asymmetric Verification (Offline Apps):** Keep the **Private Signing Key** strictly offline/server-side and embed only the **Public Key** (e.g., ECDSA P-256) in the APK, paired with **Google Play Integrity API** if defending against APK modding.
+  3. **Your Own Runtime Anti-Tamper & SSL Pinning:** Pair build-time hardening with your own **runtime anti-tamper** checks (Frida/debugger/signature verification) and **SSL/Certificate Pinning** (e.g., blocking user-added CAs in `network_security_config.xml`) to defend against live runtime inspection.
 
 ---
 
