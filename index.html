@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Advanced-BLA v1.2.5 — Polymorphic Blue Defense Shield</title>
+  <title>Advanced-BLA v1.2.6 — Polymorphic Blue Defense Shield</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -290,7 +290,7 @@
 <body>
   <div class="wrap">
     <header>
-      <span class="badge">v1.2.5 • Pure Python 3 Stdlib • Zero Dependencies • MIT License</span>
+      <span class="badge">v1.2.6 • Pure Python 3 Stdlib • Zero Dependencies • MIT License</span>
       <h1>Advanced-BLA</h1>
       <p class="sub">Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) &amp; Web (Single-HTML / JS).</p>
       <div class="nav-links">
@@ -358,9 +358,9 @@
         </div>
       </div>
       <details>
-        <summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.5)</summary>
+        <summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.6)</summary>
         <pre>{
-  "version": "1.2.5",
+  "version": "1.2.6",
   "seedMode": "csprng_multi_seed",
   "seedPairsTested": 3,
   "r8DictionaryTokens": 2400,
@@ -455,12 +455,13 @@ advanced-bla harden-android ./my-app --apply</pre>
 advanced-bla verify ./dist/.abla-hardened
 advanced-bla harden-web ./dist --honey-sourcemap --apply
 advanced-bla restore ./my-app</pre>
+      <p class="sub" style="margin-top:8px;"><strong>Step 4 — Runtime Anti-Tamper &amp; SSL Pinning (Live Defense):</strong> Build-time hardening does not stop live <strong>Frida</strong> hooks or <strong>mitmproxy</strong> sniffing alone. For release builds, add your own runtime anti-tamper checks (debugger, Frida, APK SHA-256 signing certificate check). For online HTTPS/API apps (not needed for 100% offline apps), add <strong>SSL / SPKI Pinning</strong> in <code>network_security_config.xml</code> (system CAs only) with <strong>1 Primary Pin + 1 Backup Pin + an <code>expiration</code> date</strong>.</p>
     </section>
 
     <section class="card">
       <h2>Use With Any AI Coding Agent (Copy Prompt)</h2>
       <p class="sub">Repo includes <a href="https://github.com/magicsathish/Advanced-BLA/blob/main/AGENTS.md" target="_blank" rel="noopener"><code>AGENTS.md</code></a> &amp; <a href="https://github.com/magicsathish/Advanced-BLA/blob/main/SKILL.md" target="_blank" rel="noopener"><code>SKILL.md</code></a>. Copy this prompt into ChatGPT, Gemini, Claude, or Cursor to integrate Advanced-BLA automatically:</p>
-      <pre id="aiPromptOut">Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.5 into my project using the mandatory 4-step workflow (--dry-run -&gt; stage -&gt; verify -&gt; --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets.</pre>
+      <pre id="aiPromptOut">Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.6 into my project using the mandatory 4-step workflow (--dry-run -&gt; stage -&gt; verify -&gt; --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets. Also remind me to pair release builds with my own Runtime Anti-Tamper checks (debugger, Frida, APK SHA-256 signing certificate check) and, for online HTTPS/API apps, SSL/SPKI Pinning (network_security_config.xml blocking user-added CAs with 1 Primary Pin + 1 Backup Pin + expiration date).</pre>
       <div class="seed-box" style="margin-top:10px;">
         <button type="button" onclick="copyAiPrompt()">Copy AI Prompt</button>
       </div>
@@ -483,7 +484,7 @@ advanced-bla restore ./my-app</pre>
     </section>
 
     <footer>
-      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.2.5 •
+      Built by Sathish Kumar Palanisamy (Magic Sathish) • Advanced-BLA v1.2.6 •
       <a href="https://github.com/magicsathish/Advanced-BLA" target="_blank" rel="noopener">GitHub</a> •
       <a href="https://github.com/magicsathish/Advanced-BLA/releases" target="_blank" rel="noopener">Releases</a> •
       <a href="https://github.com/magicsathish/Advanced-BLA/issues" target="_blank" rel="noopener">Issues</a>
