@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA (Advanced Blind LLM Agents) v1.2.6
-Polymorphic Blue Defense Shield for Android (Kotlin/R8/APK) & Web (Single-HTML/JS).
+Advanced-BLA (Advanced Blind LLM Agents) v1.3.0
+Polymorphic Blue Defense Shield for Android (Kotlin/Java/R8/APK) & Web (Single-HTML/JS).
 Pure Python 3 Stdlib — Zero external runtime dependencies.
 
-Author: Sathish Kumar Palanisamy (Magic Sathish)
+Author: Sathish Kumar Pazhanisamy (Magic Sathish)
 License: MIT
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import hmac
 import json
@@ -22,22 +23,33 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from html.parser import HTMLParser
 from collections import Counter
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-VERSION = "1.2.6"
+VERSION = "1.3.0"
 MIN_SEED_LEN = 32
 DEMO_SEED = "ABLA_INSECURE_DEMO_SEED_DO_NOT_SHIP_IN_PRODUCTION_2026"
 BACKUP_DIR = ".abla-backup"
 STAGING_DIR = ".abla-hardened"
-WEB_SHIELD_MARKER = "/* Advanced-BLA"
+# Neutral zero-brand structural idempotency marker (contains no product name or version)
+SHIELD_IDEMPOTENCY_MARKER = "/*_s*/"
 
 # Matches actual call sites like ABLA_PROTECT("key", "val") or ABLA_PROTECT('val'),
 # while allowing user-defined stub declarations like `fun ABLA_PROTECT(...)` or `function ABLA_PROTECT(...)`.
 ABLA_PROTECT_CALL_RE = re.compile(r'ABLA_PROTECT\(\s*["\']')
-ABLA_KT_PATTERN = re.compile(r'ABLA_PROTECT\(\s*"([^"\\]+)"\s*,\s*"([^"\\]*)"\s*\)')
+# Supports escaped characters like \" and \\ inside Kotlin/Java string literals
+ABLA_KT_PATTERN = re.compile(r'ABLA_PROTECT\(\s*"((?:[^"\\]|\\.)+)"\s*,\s*"((?:[^"\\]|\\.)*)"\s*\)')
+
+# Mathematically proven quadratic non-residue pairs (p, r):
+# For every integer x, y: (p * x * x + r) % p == r != (y * y) % p (ALWAYS true).
+OPAQUE_PREDICATE_FAMILIES: List[Tuple[int, int]] = [
+    (5, 2), (5, 3),
+    (7, 3), (7, 5), (7, 6),
+    (11, 2), (11, 6), (11, 7), (11, 8), (11, 10),
+    (13, 2), (13, 5), (13, 6), (13, 7), (13, 8), (13, 11),
+]
 
 
 class AblaError(Exception):
@@ -138,6 +150,24 @@ def derive_ident(seed: str, context: str, length: int = 8) -> str:
     return "".join(chars)
 
 
+def derive_build_params(seed: str, build_salt: str) -> Tuple[int, int, int, int, int]:
+    """Derives per-build polymorphic opaque predicate (p, r) and mixing constants (mul, add, xor_fb)."""
+    b = derive_bytes(seed, f"params:{build_salt}", 6)
+    p, r = OPAQUE_PREDICATE_FAMILIES[b[0] % len(OPAQUE_PREDICATE_FAMILIES)]
+    mix_mul = ((b[1] % 56) * 2) + 13  # odd integer in [13, 123]
+    mix_add = (b[2] % 241) + 7        # integer in [7, 247]
+    xor_fb = (b[3] % 200) + 23        # fallback decoy xor constant
+    return p, r, mix_mul, mix_add, xor_fb
+
+
+def _unescape_java_kotlin_string(raw: str) -> str:
+    """Unescapes standard Kotlin/Java string literal escapes (\\\", \\\\, \\n, \\r, \\t)."""
+    def _repl(m: re.Match) -> str:
+        ch = m.group(1)
+        return {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\", "'": "'"}.get(ch, ch)
+    return re.sub(r'\\([nrt"\\\'])', _repl, raw)
+
+
 def cmd_init_seed(args: argparse.Namespace) -> int:
     seed_path = Path(args.out).resolve()
     if seed_path.exists() and not args.force:
@@ -194,9 +224,12 @@ def build_kotlin_vault(
     secrets_entries: List[Tuple[str, str]],
 ) -> Tuple[str, str, str, Dict[Tuple[str, str], str]]:
     """
-    Builds polymorphic Kotlin StringVault + ShadowState classes.
-    AblaShadow.evaluateState(i) is actively invoked inside the decoder so R8 cannot tree-shake it.
+    Builds polymorphic Kotlin StringVault + ShadowState classes with:
+    - Zero brand banners or static comments
+    - Seed-derived randomized method names (zero secret key name leakage)
+    - Seed-derived opaque predicate (p, r) and rolling mixing constants (mul, add)
     """
+    p_mod, r_nr, mix_mul, mix_add, xor_fb = derive_build_params(seed, build_salt)
     fn_decode = derive_ident(seed, f"fn_dec:{build_salt}", 9)
     fn_pred = derive_ident(seed, f"fn_pred:{build_salt}", 9)
     shadow_cls = "AblaShadow" + derive_ident(seed, f"sh_cls:{build_salt}", 6)
@@ -210,20 +243,19 @@ def build_kotlin_vault(
         plain_b = plain.encode("utf-8")
         mask_a = derive_bytes(seed, f"ka:{k}:{build_salt}:{idx}", len(plain_b))
         mask_b = derive_bytes(seed, f"kb:{k}:{build_salt}:{idx}", len(plain_b))
-        # Mix in deterministic shadow state byte ((i * 31 + 17) & 0xFF) returned by shadow_cls.evaluateState(i)
         cipher_b = bytes(
-            plain_b[i] ^ mask_a[i] ^ mask_b[i] ^ ((i * 31 + 17) & 0xFF)
+            plain_b[i] ^ mask_a[i] ^ mask_b[i] ^ (((i * mix_mul + mix_add) ^ (i >> 3)) & 0xFF)
             for i in range(len(plain_b))
         )
         c_arr = ", ".join(str(b) for b in cipher_b)
         a_arr = ", ".join(str(b) for b in mask_a)
         b_arr = ", ".join(str(b) for b in mask_b)
 
-        base_name = "get_" + re.sub(r"[^a-zA-Z0-9_]", "_", k)
-        method_name = base_name
+        # Randomized method name derived from seed + key + index (no get_<key> leakage)
+        method_name = derive_ident(seed, f"kt_m:{k}:{build_salt}:{idx}", 8)
         suffix = 2
         while method_name in used_method_names:
-            method_name = f"{base_name}_{suffix}"
+            method_name = f"{method_name}{suffix}"
             suffix += 1
         used_method_names.add(method_name)
         pair_to_method[(k, plain)] = method_name
@@ -238,12 +270,11 @@ def build_kotlin_vault(
             f"    private val {f_b} = intArrayOf({b_arr})"
         )
         vault_methods.append(
-            f"    fun {method_name}(): String = {fn_decode}({f_c}, {f_a}, {f_b})"
+            f"    @JvmStatic fun {method_name}(): String = {fn_decode}({f_c}, {f_a}, {f_b})"
         )
 
     vault_kt = (
         f"package {package_name}\n\n"
-        f"// Auto-generated by Advanced-BLA v{VERSION} (Build Salt: {build_salt[:8]})\n"
         f"object AblaStringVault {{\n"
         + ("\n".join(vault_fields) + "\n\n" if vault_fields else "")
         + f"    private fun {fn_decode}(c: IntArray, a: IntArray, b: IntArray): String {{\n"
@@ -254,30 +285,44 @@ def build_kotlin_vault(
         f"        }}\n"
         f"        return String(out, Charsets.UTF_8)\n"
         f"    }}\n\n"
-        + ("\n".join(vault_methods) if vault_methods else "    fun ping(): Boolean = true")
+        + ("\n".join(vault_methods) if vault_methods else "    @JvmStatic fun ping(): Boolean = true")
         + "\n}\n"
     )
 
     shadow_kt = (
         f"package {package_name}\n\n"
-        f"// Auto-generated Shadow State Machine by Advanced-BLA v{VERSION}\n"
         f"object {shadow_cls} {{\n"
         f"    fun {fn_pred}(x: Int, y: Int): Boolean {{\n"
         f"        val sx = (x and 0x1FFF)\n"
         f"        val sy = (y and 0x1FFF)\n"
-        f"        val lhs = (7 * sx * sx + 6) % 7\n"
-        f"        val rhs = (sy * sy) % 7\n"
+        f"        val lhs = ({p_mod} * sx * sx + {r_nr}) % {p_mod}\n"
+        f"        val rhs = (sy * sy) % {p_mod}\n"
         f"        return lhs != rhs\n"
         f"    }}\n\n"
         f"    fun evaluateState(step: Int): Int {{\n"
         f"        if (!{fn_pred}(step, step + 3)) {{\n"
-        f"            return step xor 0x5A\n"
+        f"            return step xor {xor_fb}\n"
         f"        }}\n"
-        f"        return (step * 31 + 17) and 0xFF\n"
+        f"        return ((step * {mix_mul} + {mix_add}) xor (step ushr 3)) and 0xFF\n"
         f"    }}\n"
         f"}}\n"
     )
     return vault_kt, shadow_kt, shadow_cls, pair_to_method
+
+
+def check_android_r8_enabled(project_dir: Path) -> Optional[str]:
+    """Checks app/build.gradle(.kts) for isMinifyEnabled = true / minifyEnabled true."""
+    for rel in ["app/build.gradle.kts", "app/build.gradle"]:
+        gf = project_dir / rel
+        if gf.is_file():
+            txt = gf.read_text(encoding="utf-8", errors="ignore")
+            if re.search(r"\b(?:isMinifyEnabled\s*=\s*true|minifyEnabled\s+true)\b", txt):
+                return None
+            return (
+                f"{rel} does not enable R8 minification (isMinifyEnabled = true / minifyEnabled true). "
+                "The generated R8 dictionary will NOT take effect in release APKs until minification is enabled."
+            )
+    return None
 
 
 def detect_android_package(project_dir: Path) -> Tuple[str, Path]:
@@ -285,8 +330,8 @@ def detect_android_package(project_dir: Path) -> Tuple[str, Path]:
     for src_rel in ["app/src/main/kotlin", "app/src/main/java"]:
         src_root = project_dir / src_rel
         if src_root.is_dir():
-            for kt_file in sorted(src_root.rglob("*.kt")) + sorted(src_root.rglob("*.java")):
-                text = kt_file.read_text(encoding="utf-8", errors="ignore")
+            for src_file in sorted(src_root.rglob("*.kt")) + sorted(src_root.rglob("*.java")):
+                text = src_file.read_text(encoding="utf-8", errors="ignore")
                 m = re.search(r"^\s*package\s+([a-zA-Z0-9_.]+)", text, re.MULTILINE)
                 if m:
                     pkg = m.group(1)
@@ -303,19 +348,22 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
     seed, is_demo = resolve_seed(args.allow_insecure_demo, target_dir=project_dir)
     pkg, pkg_dir = detect_android_package(project_dir)
     build_salt = secrets.token_hex(8) if not args.fixed_salt else args.fixed_salt
+    r8_warning = check_android_r8_enabled(project_dir)
 
     seen_pairs = set()
     secrets_entries: List[Tuple[str, str]] = []
-    kt_files_with_protect: List[Path] = []
-    for kt in sorted(project_dir.rglob("*.kt")):
-        if STAGING_DIR in kt.parts or BACKUP_DIR in kt.parts:
+    src_files_with_protect: List[Path] = []
+    for src_file in sorted(project_dir.rglob("*.kt")) + sorted(project_dir.rglob("*.java")):
+        if STAGING_DIR in src_file.parts or BACKUP_DIR in src_file.parts:
             continue
-        text = kt.read_text(encoding="utf-8", errors="ignore")
+        text = src_file.read_text(encoding="utf-8", errors="ignore")
         matches = list(ABLA_KT_PATTERN.finditer(text))
         if matches:
-            kt_files_with_protect.append(kt)
+            src_files_with_protect.append(src_file)
             for m in matches:
-                pair = (m.group(1), m.group(2))
+                k_unesc = _unescape_java_kotlin_string(m.group(1))
+                v_unesc = _unescape_java_kotlin_string(m.group(2))
+                pair = (k_unesc, v_unesc)
                 if pair not in seen_pairs:
                     seen_pairs.add(pair)
                     secrets_entries.append(pair)
@@ -325,7 +373,6 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
 
     r8_dict = generate_r8_dictionary(seed, build_salt)
     proguard_rules = (
-        f"# Advanced-BLA v{VERSION} R8 Hardening Rules (Build Salt: {build_salt})\n"
         "-obfuscationdictionary abla_r8_dict.txt\n"
         "-classobfuscationdictionary abla_r8_dict.txt\n"
         "-packageobfuscationdictionary abla_r8_dict.txt\n"
@@ -351,18 +398,18 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
         if "proguard-abla.pro" not in pg_text:
             planned["app/proguard-rules.pro"] = pg_text.rstrip() + "\n-include proguard-abla.pro\n"
 
-    # Rewrite ABLA_PROTECT("key", "value") call sites to AblaStringVault.get_<key>()
-    for kt in kt_files_with_protect:
-        rel_kt = str(kt.relative_to(project_dir))
-        orig_text = kt.read_text(encoding="utf-8")
+    # Rewrite ABLA_PROTECT("key", "value") call sites to AblaStringVault.<randomMethod>()
+    for src_file in src_files_with_protect:
+        rel_src = str(src_file.relative_to(project_dir))
+        orig_text = src_file.read_text(encoding="utf-8")
         new_text = ABLA_KT_PATTERN.sub(
-            lambda m: f"{pkg}.AblaStringVault.{pair_to_method[(m.group(1), m.group(2))]}()",
+            lambda m: f"{pkg}.AblaStringVault.{pair_to_method[(_unescape_java_kotlin_string(m.group(1)), _unescape_java_kotlin_string(m.group(2)))]}()",
             orig_text,
         )
-        planned[rel_kt] = new_text
+        planned[rel_src] = new_text
 
     if args.dry_run:
-        print(json.dumps({
+        out_obj = {
             "mode": "dry-run",
             "target": "android",
             "package": pkg,
@@ -370,10 +417,12 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
             "buildSalt": build_salt,
             "protectedStringsCount": len(secrets_entries),
             "plannedFiles": list(planned.keys()),
-        }, indent=2))
+        }
+        if r8_warning:
+            out_obj["r8MinifyWarning"] = r8_warning
+        print(json.dumps(out_obj, indent=2))
         return 0
 
-    # Stage into .abla-hardened/ first and run verify gate BEFORE promoting on --apply
     stage_root = project_dir / STAGING_DIR
     if stage_root.exists():
         shutil.rmtree(stage_root)
@@ -398,7 +447,6 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
         if hashes_path.is_file():
             backup_hashes = json.loads(hashes_path.read_text(encoding="utf-8"))
 
-        # Remove any stale AblaShadow*.kt from earlier runs before writing the new one
         if pkg_dir.is_dir():
             for old_shadow in pkg_dir.glob("AblaShadow*.kt"):
                 if old_shadow.name != shadow_filename:
@@ -423,7 +471,7 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
         manifest_path.write_text(json.dumps(created_manifest), encoding="utf-8")
         hashes_path.write_text(json.dumps(backup_hashes, indent=2), encoding="utf-8")
 
-    print(json.dumps({
+    res_obj = {
         "status": "APPLIED" if args.apply else "STAGED",
         "target": "android",
         "outputRoot": str(project_dir if args.apply else stage_root),
@@ -432,22 +480,26 @@ def cmd_harden_android(args: argparse.Namespace) -> int:
         "protectedStringsCount": len(secrets_entries),
         "verifyGate": "PASS",
         "filesWritten": list(planned.keys()),
-    }, indent=2))
+    }
+    if r8_warning:
+        res_obj["r8MinifyWarning"] = r8_warning
+    print(json.dumps(res_obj, indent=2))
     return 0
 
 
 def generate_honey_sourcemap(js_filename: str, seed: str, build_salt: str) -> str:
-    """Generates a valid VLQ v3 honey SourceMap with decoy source names."""
+    """Generates a valid VLQ v3 honey SourceMap with seed-derived decoy source names."""
     decoy_sources = [
-        f"src/internal/{derive_ident(seed, f'sm:{build_salt}:{i}', 7)}.ts"
+        f"src/core/{derive_ident(seed, f'sm:{build_salt}:{i}', 7)}.ts"
         for i in range(4)
     ]
+    decoy_names = [derive_ident(seed, f"smn:{build_salt}:{i}", 8) for i in range(4)]
     return json.dumps({
         "version": 3,
         "file": js_filename,
         "sourceRoot": "",
         "sources": decoy_sources,
-        "names": ["__abla_guard", "verifyToken", "enclaveSeal", "telemetryDispatch"],
+        "names": decoy_names,
         "mappings": "AAAA,SAASA,EAAI,KAAK,CAAC,CAAC",
     }, indent=2)
 
@@ -462,7 +514,6 @@ def _is_regex_start(text: str, slash_idx: int) -> bool:
     prev = text[k]
     if prev in "(=[,!&|?:;{}\n":
         return True
-    # Check keywords like return /.../, throw /.../, case /.../
     if prev.isalpha() or prev == "_":
         word_start = k
         while word_start > 0 and (text[word_start - 1].isalnum() or text[word_start - 1] == "_"):
@@ -514,7 +565,6 @@ def _scan_template_literal_end(text: str, tick_idx: int) -> int:
         elif c == "`":
             return j + 1
         elif c == "$" and j + 1 < n and text[j + 1] == "{":
-            # Skip nested ${ ... } expression balanced by braces
             depth = 1
             j += 2
             while j < n and depth > 0:
@@ -544,50 +594,32 @@ def _scan_template_literal_end(text: str, tick_idx: int) -> int:
     return n
 
 
-def harden_js_code(js_text: str, seed: str, build_salt: str, encrypt_urls: bool = True) -> Tuple[str, int]:
+def strip_js_comments_and_minify(js_text: str) -> str:
     """
-    Token-aware JS hardening:
-    - Idempotent (skips if already hardened by Advanced-BLA)
-    - Skips comments (// and /* */), regex literals (/.../), and template literals (`...`)
-    - Encrypts both single- and double-quoted ABLA_PROTECT(...) and https:// URLs
-    - Mixes opaque predicate fn_pred(i, i + 3) inside the decoder
+    Token-aware JS comment stripper & safe whitespace minifier:
+    - Removes all // and /* */ comments (preserving newlines for ASI safety)
+    - Preserves string literals, regex literals, and template literals verbatim
+    - Strips leading/trailing line indentation and blank lines outside template literals
     """
-    if WEB_SHIELD_MARKER in js_text:
-        return js_text, 0
-
-    fn_dec = "__abla_" + derive_ident(seed, f"js_dec:{build_salt}", 7)
-    fn_pred = "__abla_p_" + derive_ident(seed, f"js_pred:{build_salt}", 6)
-    replacements = 0
-
-    def encode_literal(s: str, idx: int) -> str:
-        raw = s.encode("utf-8")
-        ma = derive_bytes(seed, f"js_ma:{build_salt}:{idx}", len(raw))
-        mb = derive_bytes(seed, f"js_mb:{build_salt}:{idx}", len(raw))
-        c = [raw[i] ^ ma[i] ^ mb[i] ^ ((i * 31 + 17) & 0xFF) for i in range(len(raw))]
-        return f"{fn_dec}([{','.join(map(str, c))}],[{','.join(map(str, ma))}],[{','.join(map(str, mb))}])"
-
     out: List[str] = []
     i = 0
     n = len(js_text)
-    protect_call_re = re.compile(
-        r'ABLA_PROTECT\(\s*(?:(?:"[^"\\]*"|\'[^\'\\]*\')\s*,\s*)?(?:"([^"\\]+)"|\'([^\'\\]+)\')\s*\)'
-    )
-
     while i < n:
         ch = js_text[i]
-        # Line comment
+        # Line comment -> drop comment, keep newline
         if ch == "/" and i + 1 < n and js_text[i + 1] == "/":
             nl = js_text.find("\n", i)
-            end = nl if nl != -1 else n
-            out.append(js_text[i:end])
-            i = end
+            if nl == -1:
+                break
+            out.append("\n")
+            i = nl + 1
             continue
-        # Block comment
+        # Block comment -> preserve newline if multiline, else space
         if ch == "/" and i + 1 < n and js_text[i + 1] == "*":
             end_c = js_text.find("*/", i + 2)
-            end = end_c + 2 if end_c != -1 else n
-            out.append(js_text[i:end])
-            i = end
+            block = js_text[i:end_c + 2] if end_c != -1 else js_text[i:]
+            out.append("\n" if "\n" in block else " ")
+            i = end_c + 2 if end_c != -1 else n
             continue
         # Regex literal
         if ch == "/" and _is_regex_start(js_text, i):
@@ -595,10 +627,162 @@ def harden_js_code(js_text: str, seed: str, build_salt: str, encrypt_urls: bool 
             out.append(js_text[i:end_r])
             i = end_r
             continue
-        # Template literal (`...`) — encrypt simple single-line https:// or wss:// URLs without ${...}; preserve interpolated ones verbatim
+        # Template literal (keep internal whitespace verbatim)
         if ch == "`":
             end_t = _scan_template_literal_end(js_text, i)
-            inner_tpl = js_text[i + 1:end_t - 1]
+            out.append(js_text[i:end_t])
+            i = end_t
+            continue
+        # String literal
+        if ch in ('"', "'"):
+            q = ch
+            j = i + 1
+            esc = False
+            while j < n:
+                c2 = js_text[j]
+                if esc:
+                    esc = False
+                elif c2 == "\\":
+                    esc = True
+                elif c2 == q:
+                    break
+                j += 1
+            end_s = j + 1 if j < n else n
+            out.append(js_text[i:end_s])
+            i = end_s
+            continue
+        out.append(ch)
+        i += 1
+
+    # Strip blank lines and outer indentation safely (skipping lines inside multiline template literals)
+    joined = "".join(out)
+    res_lines: List[str] = []
+    in_tpl = False
+    for raw_line in joined.splitlines():
+        if in_tpl:
+            res_lines.append(raw_line)
+        else:
+            stripped = raw_line.strip()
+            if stripped:
+                res_lines.append(stripped)
+        # Track unescaped backticks outside quotes to detect multiline template spans
+        esc = False
+        q_open: Optional[str] = None
+        for c in raw_line:
+            if esc:
+                esc = False
+                continue
+            if c == "\\":
+                esc = True
+                continue
+            if q_open:
+                if c == q_open:
+                    q_open = None
+            elif not in_tpl and c in ('"', "'"):
+                q_open = c
+            elif c == "`":
+                in_tpl = not in_tpl
+    return "\n".join(res_lines)
+
+
+def pack_js_runtime(js_text: str, seed: str, build_salt: str) -> str:
+    """
+    Encrypts the entire JS block into a polymorphic, zero-fingerprint,
+    UTF-8-safe XOR-packed runtime loader executed in global scope via indirect eval (0, eval).
+    Hides 100% of function names, algorithms, datasets, and comments from view-source / curl / LLMs.
+    """
+    p_mod, r_nr, mix_mul, mix_add, xor_fb = derive_build_params(seed, build_salt)
+    raw = js_text.encode("utf-8")
+    key_len = 32
+    k_a = derive_bytes(seed, f"pk_a:{build_salt}", key_len)
+    k_b = derive_bytes(seed, f"pk_b:{build_salt}", key_len)
+    enc = bytes(
+        raw[i] ^ k_a[i % key_len] ^ k_b[i % key_len] ^ (((i * mix_mul + mix_add) ^ (i >> 3)) & 0xFF)
+        for i in range(len(raw))
+    )
+    b64 = base64.b64encode(enc).decode("ascii")
+    # Split payload into 4 chunks so it is never a single obvious blob
+    chunk_size = max(64, (len(b64) + 3) // 4)
+    chunks = [b64[idx:idx + chunk_size] for idx in range(0, len(b64), chunk_size)]
+    chunks_js = ",".join(json.dumps(c) for c in chunks)
+    ka_js = ",".join(str(b) for b in k_a)
+    kb_js = ",".join(str(b) for b in k_b)
+
+    v_p = derive_ident(seed, f"pk_p:{build_salt}", 6)
+    v_a = derive_ident(seed, f"pk_ka:{build_salt}", 6)
+    v_b = derive_ident(seed, f"pk_kb:{build_salt}", 6)
+    v_s = derive_ident(seed, f"pk_s:{build_salt}", 6)
+    v_u = derive_ident(seed, f"pk_u:{build_salt}", 6)
+    v_d = derive_ident(seed, f"pk_d:{build_salt}", 6)
+    v_r = derive_ident(seed, f"pk_r:{build_salt}", 6)
+
+    loader = (
+        f"{SHIELD_IDEMPOTENCY_MARKER}(function(){{"
+        f"function {v_p}(x,y){{x&=8191;y&=8191;return(({p_mod}*x*x+{r_nr})%{p_mod})!==((y*y)%{p_mod});}}"
+        f"var {v_a}=[{ka_js}],{v_b}=[{kb_js}];"
+        f"var {v_s}=[{chunks_js}].join('');"
+        f"var {v_r}=(typeof atob==='function')?atob({v_s}):Buffer.from({v_s},'base64').toString('binary');"
+        f"var {v_u}=new Uint8Array({v_r}.length);"
+        f"for(var i=0;i<{v_r}.length;i++){{"
+        f"var m={v_p}(i,i+3)?(((i*{mix_mul}+{mix_add})^(i>>>3))&255):(i^{xor_fb});"
+        f"{v_u}[i]={v_r}.charCodeAt(i)^{v_a}[i%{key_len}]^{v_b}[i%{key_len}]^m;}}"
+        f"var {v_d}=(typeof TextDecoder!=='undefined')?new TextDecoder('utf-8').decode({v_u}):"
+        f"(function(b){{var t='';for(var j=0;j<b.length;j++)t+=String.fromCharCode(b[j]);return decodeURIComponent(escape(t));}})({v_u});"
+        f"(0,eval)({v_d});"
+        f"}})();"
+    )
+    return loader
+
+
+def harden_js_code(
+    js_text: str,
+    seed: str,
+    build_salt: str,
+    encrypt_urls: bool = True,
+    pack_runtime: bool = True,
+) -> Tuple[str, int]:
+    """
+    Token-aware JS hardening (v1.3.0):
+    - Idempotent via neutral marker (zero brand banner in output)
+    - Strips ALL // and /* */ comments & minifies whitespace
+    - Encrypts single/double/template ABLA_PROTECT(...) and https:// / wss:// URLs with seed-derived dynamic math
+    - Full-Packs the entire JS block into a polymorphic UTF-8-safe XOR runtime loader (unless pack_runtime=False)
+    """
+    if SHIELD_IDEMPOTENCY_MARKER in js_text or "/* Advanced-BLA" in js_text:
+        return js_text, 0
+
+    p_mod, r_nr, mix_mul, mix_add, xor_fb = derive_build_params(seed, build_salt)
+    fn_dec = derive_ident(seed, f"js_dec:{build_salt}", 8)
+    fn_pred = derive_ident(seed, f"js_pred:{build_salt}", 7)
+    replacements = 0
+
+    def encode_literal(s: str, idx: int) -> str:
+        raw = s.encode("utf-8")
+        ma = derive_bytes(seed, f"js_ma:{build_salt}:{idx}", len(raw))
+        mb = derive_bytes(seed, f"js_mb:{build_salt}:{idx}", len(raw))
+        c = [raw[i] ^ ma[i] ^ mb[i] ^ (((i * mix_mul + mix_add) ^ (i >> 3)) & 0xFF) for i in range(len(raw))]
+        return f"{fn_dec}([{','.join(map(str, c))}],[{','.join(map(str, ma))}],[{','.join(map(str, mb))}])"
+
+    # Phase 1: Strip comments & safe-minify first so zero comments survive
+    cleaned = strip_js_comments_and_minify(js_text)
+
+    out: List[str] = []
+    i = 0
+    n = len(cleaned)
+    protect_call_re = re.compile(
+        r'ABLA_PROTECT\(\s*(?:(?:"[^"\\]*"|\'[^\'\\]*\')\s*,\s*)?(?:"([^"\\]+)"|\'([^\'\\]+)\')\s*\)'
+    )
+
+    while i < n:
+        ch = cleaned[i]
+        if ch == "/" and _is_regex_start(cleaned, i):
+            end_r = _scan_regex_end(cleaned, i)
+            out.append(cleaned[i:end_r])
+            i = end_r
+            continue
+        if ch == "`":
+            end_t = _scan_template_literal_end(cleaned, i)
+            inner_tpl = cleaned[i + 1:end_t - 1]
             if (
                 encrypt_urls
                 and "${" not in inner_tpl
@@ -613,25 +797,23 @@ def harden_js_code(js_text: str, seed: str, build_salt: str, encrypt_urls: bool 
                 out.append(encode_literal(inner_tpl, replacements))
                 i = end_t
                 continue
-            out.append(js_text[i:end_t])
+            out.append(cleaned[i:end_t])
             i = end_t
             continue
-        # Explicit ABLA_PROTECT("...") or ABLA_PROTECT('...')
-        if js_text.startswith("ABLA_PROTECT(", i):
-            m = protect_call_re.match(js_text, i)
+        if cleaned.startswith("ABLA_PROTECT(", i):
+            m = protect_call_re.match(cleaned, i)
             if m:
                 val = m.group(1) if m.group(1) is not None else m.group(2)
                 replacements += 1
                 out.append(encode_literal(val, replacements))
                 i = m.end()
                 continue
-        # String literal ("..." or '...')
         if ch in ('"', "'"):
             quote = ch
             j = i + 1
             esc = False
             while j < n:
-                c2 = js_text[j]
+                c2 = cleaned[j]
                 if esc:
                     esc = False
                 elif c2 == "\\":
@@ -639,8 +821,8 @@ def harden_js_code(js_text: str, seed: str, build_salt: str, encrypt_urls: bool 
                 elif c2 == quote:
                     break
                 j += 1
-            if j < n and js_text[j] == quote:
-                inner = js_text[i + 1:j]
+            if j < n and cleaned[j] == quote:
+                inner = cleaned[i + 1:j]
                 if (
                     encrypt_urls
                     and inner.startswith(("https://", "wss://"))
@@ -652,29 +834,42 @@ def harden_js_code(js_text: str, seed: str, build_salt: str, encrypt_urls: bool 
                     out.append(encode_literal(inner, replacements))
                     i = j + 1
                     continue
-                out.append(js_text[i:j + 1])
+                out.append(cleaned[i:j + 1])
                 i = j + 1
                 continue
 
         out.append(ch)
         i += 1
 
-    runtime_header = (
-        f"/* Advanced-BLA v{VERSION} Web Shield */\n"
-        f"function {fn_pred}(x,y){{x&=8191;y&=8191;return ((7*x*x+6)%7)!==((y*y)%7);}}\n"
-        f"function {fn_dec}(c,a,b){{var u=new Uint8Array(c.length);for(var i=0;i<c.length;i++){{"
-        f"var m={fn_pred}(i,i+3)?((i*31+17)&255):(i^90);"
-        f"u[i]=c[i]^a[i]^b[i]^m;}}"
-        f"if(typeof TextDecoder!=='undefined')return new TextDecoder('utf-8').decode(u);"
-        f"var s='';for(var j=0;j<u.length;j++)s+=String.fromCharCode(u[j]);return decodeURIComponent(escape(s));}}\n"
-    )
-    decoy_url = f"https://canary-{derive_ident(seed, f'canary:{build_salt}', 8)}.invalid/v1/auth"
-    shadow_block = f"\nif(!{fn_pred}(17,20)){{console.warn({json.dumps(decoy_url)});}}\n"
-    return runtime_header + "".join(out) + shadow_block, replacements
+    body_code = "".join(out)
+    # Only emit string-vault runtime header if at least one string/URL was encrypted
+    if replacements > 0:
+        runtime_header = (
+            f"function {fn_pred}(x,y){{x&=8191;y&=8191;return(({p_mod}*x*x+{r_nr})%{p_mod})!==((y*y)%{p_mod});}}\n"
+            f"function {fn_dec}(c,a,b){{var u=new Uint8Array(c.length);for(var i=0;i<c.length;i++){{"
+            f"var m={fn_pred}(i,i+3)?(((i*{mix_mul}+{mix_add})^(i>>>3))&255):(i^{xor_fb});"
+            f"u[i]=c[i]^a[i]^b[i]^m;}}"
+            f"if(typeof TextDecoder!=='undefined')return new TextDecoder('utf-8').decode(u);"
+            f"var s='';for(var j=0;j<u.length;j++)s+=String.fromCharCode(u[j]);return decodeURIComponent(escape(s));}}\n"
+        )
+        assembled = runtime_header + body_code
+    else:
+        assembled = body_code
+
+    if pack_runtime:
+        return pack_js_runtime(assembled, seed, build_salt), replacements
+
+    return f"{SHIELD_IDEMPOTENCY_MARKER}\n{assembled}\n", replacements
 
 
-def harden_html_scripts(html_text: str, seed: str, build_salt: str, encrypt_urls: bool = True) -> Tuple[str, int]:
-    """Hardens only executable JS <script> blocks in HTML without breaking JSON/importmap or embedded strings."""
+def harden_html_scripts(
+    html_text: str,
+    seed: str,
+    build_salt: str,
+    encrypt_urls: bool = True,
+    pack_runtime: bool = True,
+) -> Tuple[str, int]:
+    """Hardens executable inline JS <script> blocks in HTML (packing classic scripts; preserving ES module syntax)."""
     parser = _ScriptSpanParser()
     parser.feed(html_text)
     if not parser.script_spans:
@@ -683,24 +878,32 @@ def harden_html_scripts(html_text: str, seed: str, build_salt: str, encrypt_urls
     total = 0
     out: List[str] = []
     cursor = 0
-    for start_off, end_off, body in parser.script_spans:
+    for idx, (start_off, end_off, body, is_module) in enumerate(parser.script_spans):
         out.append(html_text[cursor:start_off])
-        h_body, cnt = harden_js_code(body, seed, build_salt, encrypt_urls=encrypt_urls)
+        # ES modules (import/export) cannot run inside indirect eval; keep module-safe hardening
+        h_body, cnt = harden_js_code(
+            body,
+            seed,
+            f"{build_salt}:s{idx}",
+            encrypt_urls=encrypt_urls,
+            pack_runtime=(pack_runtime and not is_module),
+        )
         total += cnt
-        out.append("\n" + h_body)
+        out.append("\n" + h_body + "\n")
         cursor = end_off
     out.append(html_text[cursor:])
     return "".join(out), total
 
 
 class _ScriptSpanParser(HTMLParser):
-    """Locates exact character spans of executable inline <script> bodies."""
+    """Locates exact character spans of executable inline <script> bodies and tracks ES module type."""
     JS_TYPES = {"", "text/javascript", "application/javascript", "module"}
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=False)
-        self.script_spans: List[Tuple[int, int, str]] = []
+        self.script_spans: List[Tuple[int, int, str, bool]] = []
         self._in_exec_script = False
+        self._is_module = False
         self._body_start = 0
         self._line_offsets: List[int] = []
 
@@ -726,6 +929,7 @@ class _ScriptSpanParser(HTMLParser):
                 gt_pos = self._raw.find(">", start_tag_pos)
                 if gt_pos != -1:
                     self._in_exec_script = True
+                    self._is_module = (stype == "module")
                     self._body_start = gt_pos + 1
 
     def handle_endtag(self, tag: str) -> None:
@@ -733,8 +937,9 @@ class _ScriptSpanParser(HTMLParser):
             end_tag_pos = self._abs_offset()
             body = self._raw[self._body_start:end_tag_pos]
             if body.strip():
-                self.script_spans.append((self._body_start, end_tag_pos, body))
+                self.script_spans.append((self._body_start, end_tag_pos, body, self._is_module))
             self._in_exec_script = False
+            self._is_module = False
 
 
 def cmd_harden_web(args: argparse.Namespace) -> int:
@@ -752,11 +957,14 @@ def cmd_harden_web(args: argparse.Namespace) -> int:
         raise AblaError("ERR_NO_WEB_FILES", f"No .html or .js files found in {target}")
 
     build_salt = secrets.token_hex(8) if not args.fixed_salt else args.fixed_salt
+    pack_runtime = not getattr(args, "no_pack", False)
+
     if args.dry_run:
         print(json.dumps({
             "mode": "dry-run",
             "target": "web",
             "isDemoSeed": is_demo,
+            "packRuntime": pack_runtime,
             "filesFound": [str(f) for f in files],
         }, indent=2))
         return 0
@@ -772,14 +980,28 @@ def cmd_harden_web(args: argparse.Namespace) -> int:
         rel = f.relative_to(root_dir)
         text = f.read_text(encoding="utf-8")
         if f.suffix.lower() == ".js":
-            hardened, count = harden_js_code(text, seed, build_salt, encrypt_urls=not args.no_url_encrypt)
+            # Auto-detect ES module syntax in standalone .js files so import/export never breaks
+            is_esm_js = bool(re.search(r"^\s*(?:import|export)\s+", text, re.MULTILINE))
+            hardened, count = harden_js_code(
+                text,
+                seed,
+                build_salt,
+                encrypt_urls=not args.no_url_encrypt,
+                pack_runtime=(pack_runtime and not is_esm_js),
+            )
             if args.honey_sourcemap and not hardened.rstrip().endswith(".map"):
                 map_name = f.name + ".map"
                 hardened = hardened.rstrip() + f"\n//# sourceMappingURL={map_name}\n"
                 planned[rel.with_name(map_name)] = generate_honey_sourcemap(f.name, seed, build_salt)
             total_repl += count
         else:
-            hardened, count = harden_html_scripts(text, seed, build_salt, encrypt_urls=not args.no_url_encrypt)
+            hardened, count = harden_html_scripts(
+                text,
+                seed,
+                build_salt,
+                encrypt_urls=not args.no_url_encrypt,
+                pack_runtime=pack_runtime,
+            )
             total_repl += count
         planned[rel] = hardened
 
@@ -826,6 +1048,7 @@ def cmd_harden_web(args: argparse.Namespace) -> int:
         "target": "web",
         "outputRoot": str(root_dir if args.apply else stage_root),
         "isDemoSeed": is_demo,
+        "packRuntime": pack_runtime,
         "stringsEncrypted": total_repl,
         "verifyGate": "PASS",
         "filesWritten": [str(r) for r in planned.keys()],
@@ -876,6 +1099,27 @@ def check_balanced_braces(text: str, is_js: bool = False) -> bool:
     return len(stack) == 0
 
 
+def _node_syntax_check(js_code: str, is_module: bool = False) -> Optional[str]:
+    """Runs Node.js syntax check supporting both classic JS and ES modules."""
+    if is_module:
+        res = subprocess.run(
+            ["node", "--input-type=module", "--check"],
+            input=js_code,
+            capture_output=True,
+            text=True,
+        )
+        return None if res.returncode == 0 else res.stderr.strip()
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
+        tf.write(js_code)
+        tpath = tf.name
+    try:
+        res = subprocess.run(["node", "--check", tpath], capture_output=True, text=True)
+        return None if res.returncode == 0 else res.stderr.strip()
+    finally:
+        if os.path.exists(tpath):
+            os.unlink(tpath)
+
+
 def verify_directory(target: Path, seed_check: Optional[str] = None) -> List[str]:
     errors: List[str] = []
     has_node = shutil.which("node") is not None
@@ -886,7 +1130,7 @@ def verify_directory(target: Path, seed_check: Optional[str] = None) -> List[str
         if not f.is_file() or BACKUP_DIR in f.parts:
             continue
         ext = f.suffix.lower()
-        if ext not in {".kt", ".js", ".html"}:
+        if ext not in {".kt", ".java", ".js", ".html"}:
             continue
         text = f.read_text(encoding="utf-8", errors="ignore")
 
@@ -897,33 +1141,30 @@ def verify_directory(target: Path, seed_check: Optional[str] = None) -> List[str
         if ABLA_PROTECT_CALL_RE.search(text):
             errors.append(f"PLAINTEXT_ABLA_PROTECT_SURVIVOR: Unreplaced ABLA_PROTECT call in {f}")
 
-        if ext == ".kt":
+        if ext in {".kt", ".java"}:
             if not check_balanced_braces(text, is_js=False):
-                errors.append(f"KOTLIN_PARITY_FAIL: {f}")
+                errors.append(f"ANDROID_PARITY_FAIL: {f}")
         elif ext == ".js":
             if not check_balanced_braces(text, is_js=True):
                 errors.append(f"JS_PARITY_FAIL: {f}")
-            if has_node:
-                res = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True)
-                if res.returncode != 0:
-                    errors.append(f"NODE_CHECK_FAIL ({f}): {res.stderr.strip()}")
+            elif has_node:
+                is_esm = bool(re.search(r"^\s*(?:import|export)\s+", text, re.MULTILINE))
+                err = _node_syntax_check(text, is_module=is_esm)
+                if err:
+                    errors.append(f"NODE_CHECK_FAIL ({f}): {err}")
         elif ext == ".html":
             parser = _ScriptSpanParser()
             try:
                 parser.feed(text)
             except Exception as exc:
                 errors.append(f"HTML_PARSE_FAIL ({f}): {exc}")
-            for idx, (_, _, sc) in enumerate(parser.script_spans):
+            for idx, (_, _, sc, is_mod) in enumerate(parser.script_spans):
                 if not check_balanced_braces(sc, is_js=True):
                     errors.append(f"HTML_SCRIPT_PARITY_FAIL ({f} script#{idx})")
                 elif has_node:
-                    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False, encoding="utf-8") as tf:
-                        tf.write(sc)
-                        tpath = tf.name
-                    res = subprocess.run(["node", "--check", tpath], capture_output=True, text=True)
-                    os.unlink(tpath)
-                    if res.returncode != 0:
-                        errors.append(f"HTML_NODE_CHECK_FAIL ({f} script#{idx}): {res.stderr.strip()}")
+                    err = _node_syntax_check(sc, is_module=is_mod)
+                    if err:
+                        errors.append(f"HTML_NODE_CHECK_FAIL ({f} script#{idx}): {err}")
     return errors
 
 
@@ -933,14 +1174,14 @@ def cmd_verify(args: argparse.Namespace) -> int:
         raise AblaError("ERR_TARGET_MISSING", f"Target not found: {target}")
     errors = verify_directory(target)
     scan_files = [target] if target.is_file() else [
-        f for f in target.rglob("*") if f.is_file() and BACKUP_DIR not in f.parts and f.suffix.lower() in {".kt", ".js", ".html"}
+        f for f in target.rglob("*") if f.is_file() and BACKUP_DIR not in f.parts and f.suffix.lower() in {".kt", ".java", ".js", ".html"}
     ]
     has_node = shutil.which("node") is not None
     print(json.dumps({
         "status": "PASS" if not errors else "FAIL",
         "filesChecked": len(scan_files),
         "nodeCheckAvailable": has_node,
-        "syntaxEngine": "node --check + brace-parity" if has_node else "brace-parity-only (node not found)",
+        "syntaxEngine": "node --check (classic + ESM) + brace-parity" if has_node else "brace-parity-only (node not found)",
         "errors": errors,
     }, indent=2))
     return 0 if not errors else 1
@@ -972,7 +1213,6 @@ def cmd_restore(args: argparse.Namespace) -> int:
     if not backup_root.is_dir() or backup_root.is_symlink():
         raise AblaError("ERR_NO_BACKUP", f"No valid {BACKUP_DIR} found under {root_resolved}")
 
-    # Phase 1: Pre-flight validation of ALL manifest paths, symlinks, and SHA-256 backup hashes BEFORE mutating root
     created_targets: List[Path] = []
     created_manifest = backup_root / "created_files.json"
     if created_manifest.is_file():
@@ -1006,7 +1246,6 @@ def cmd_restore(args: argparse.Namespace) -> int:
                 )
         restore_pairs.append((bkp, dest))
 
-    # Phase 2: Execute verified restore
     restored = 0
     for p in created_targets:
         if p.exists():
@@ -1050,6 +1289,7 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--fixed-salt", default="", help="Optional deterministic salt for testing")
         if name == "harden-web":
             sp.add_argument("--no-url-encrypt", action="store_true")
+            sp.add_argument("--no-pack", action="store_true", help="Disable full XOR runtime packing (for strict-CSP environments)")
             sp.add_argument("--honey-sourcemap", action="store_true")
         sp.set_defaults(func=fn)
 

@@ -4,12 +4,12 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "advanced-bla"
-version = "1.2.6"
+version = "1.3.0"
 description = "Polymorphic Blue Defense Shield for Android (Kotlin/R8/APK) & Web (Single-HTML/JS) — pure Python 3 stdlib."
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
-  {name = "Sathish Kumar Palanisamy (Magic Sathish)"}
+  {name = "Sathish Kumar Pazhanisamy (Magic Sathish)"}
 ]
 requires-python = ">=3.9"
 keywords = ["security", "obfuscation", "android", "r8", "proguard", "reverse-engineering", "blue-team", "ai-agents"]

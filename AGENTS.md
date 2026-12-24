@@ -1,6 +1,6 @@
-# AI Coding Agent Instructions (`AGENTS.md`) — Advanced-BLA v1.2.6
+# AI Coding Agent Instructions (`AGENTS.md`) — Advanced-BLA v1.3.0
 
-When integrating or running **Advanced-BLA v1.2.6** on behalf of a developer:
+When integrating or running **Advanced-BLA v1.3.0** on behalf of a developer:
 
 1. **NEVER Commit Private Seeds:**
    - NEVER write `ABLA_PRIVATE_SEED` or `.abla-seed` into source files, `README`, Gradle files, or git commits.

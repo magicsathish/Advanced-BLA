@@ -1,4 +1,4 @@
-# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.2.6
+# 🛡️ Advanced-BLA (Advanced Blind LLM Agents) v1.3.0
 
 **Polymorphic Blue Defense Shield for Android (Kotlin / R8 / APK) & Web (Single-HTML / JS / PWA)**  
 *Pure Python 3 Stdlib — No Node.js or npm required to run hardening (optional `node --check` runs automatically when Node.js is installed).*
@@ -12,7 +12,7 @@
 1. **Private Seed & Entropy Guard (`init-seed`):** Requires a 256-bit CSPRNG `ABLA_PRIVATE_SEED` with Shannon entropy (`>= 2.8`) & repetition validation. Production hardening **hard-fails (`ERR_MISSING_PRIVATE_SEED`)** if missing or weak, blocking generic `anti-bla` strippers.
 2. **Polymorphic R8 Dictionary (`abla_r8_dict.txt` + `proguard-abla.pro`):** Generates **2,400** seed-unique ProGuard/R8 tokens (`0 / 2,400` overlap vs `DEMO_SEED` or any other seed) and auto-links rules into `app/proguard-rules.pro`.
 3. **Kotlin String Vault & Active Shadow (`AblaStringVault.kt` + `AblaShadow*.kt`):** XOR-encrypts `ABLA_PROTECT("key", "value")` call sites into a polymorphic vault entangled with an actively invoked `AblaShadow` state machine so R8 cannot strip it.
-4. **Web & Single-HTML Polymorphic Shield (`harden-web`):** Encrypts `ABLA_PROTECT(...)`, `https://`, `wss://`, and simple non-interpolated template URLs inside `.js` and `<script>` blocks while safely skipping interpolated templates (`` `...${...}...` ``), `/regex/`, and comments.
+4. **Web & Single-HTML Full-Pack Polymorphic Shield (`harden-web`):** Strips all `//` & `/* */` comments, minifies whitespace, encrypts `ABLA_PROTECT(...)`, `https://`, `wss://`, and simple template URLs, and **full-packs classic JS logic & datasets into a zero-fingerprint, UTF-8-safe XOR runtime loader** (pass `--no-pack` for strict-CSP environments; ES modules `<script type="module">` remain module-safe and verified via `node --input-type=module --check`).
 5. **Synthetic Canaries & Honey Sourcemaps (`--honey-sourcemap`):** Injects seed-derived `.invalid` canary endpoints and optional decoy `.map` sourcemaps to waste automated scrapers' and LLM decompilers' time without affecting runtime behavior.
 6. **Pre-Apply Verify Gate & SHA-256 Safe Restore (`verify` + `restore`):** Stages hardened files in `.abla-hardened/`, runs balanced-brace, leak-check, and `node --check` before `--apply`, and enforces path/symlink traversal safety + SHA-256 `backup_hashes.json` verification on `restore` (preserving backward compatibility with `v1.1.x` backups).
 
@@ -35,27 +35,26 @@ Generates **3 fresh 256-bit CSPRNG seeds** per run (`csprng_multi_seed`) and com
 | Benchmark Execution Time | `~145 ms` |
 
 <details>
-<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.2.6)</summary>
+<summary>View sample JSON output from <code>python3 benchmark_anti_strip.py</code> (v1.3.0)</summary>
 
 ```json
 {
-  "version": "1.2.6",
+  "version": "1.3.0",
   "seedMode": "csprng_multi_seed",
   "seedPairsTested": 3,
   "r8DictionaryTokens": 2400,
   "r8DictionaryOverlapWithPublicSeed": 0,
   "maxPairwiseR8OverlapAcrossCsprngSeeds": 0,
   "identifierOverlapWithPublicSeed": 0,
-  "jsPlaintextSecretsBefore": 3,
-  "jsPlaintextSecretsAfter": 0,
-  "jsEncryptedCount": 3,
-  "syntheticCanariesInjected": 1,
+  "jsPlaintextLeaksBefore": 5,
+  "jsPlaintextLeaksAfter": 0,
+  "jsEncryptedLiteralsCount": 3,
+  "jsFullPackEnabled": true,
   "jsNodeRuntimeEquivalence": true,
-  "kotlinPlaintextSecretsBefore": 1,
-  "kotlinPlaintextSecretsAfter": 0,
+  "kotlinPlaintextAndKeyNameLeaksAfter": 0,
   "kotlinShadowEntangled": true,
-  "sizeOverheadRatioJS": 8.61,
-  "elapsedMs": 159.56
+  "sizeOverheadRatioJS": 10.38,
+  "elapsedMs": 156.34
 }
 ```
 </details>
@@ -129,7 +128,7 @@ Static obfuscation defends against regex scans and generic static strippers, not
 This repository ships with [`AGENTS.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/AGENTS.md) and [`SKILL.md`](https://github.com/magicsathish/Advanced-BLA/blob/main/SKILL.md) so any AI coding assistant can follow the exact closed-loop rules automatically. Copy and paste this prompt into ChatGPT, Gemini, Claude, or Cursor:
 
 ```text
-Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.2.6 into my project using the mandatory 4-step workflow (--dry-run -> stage -> verify -> --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets. Also remind me to pair release builds with my own Runtime Anti-Tamper checks (debugger, Frida, APK SHA-256 signing certificate check) and, for online HTTPS/API apps, SSL/SPKI Pinning (network_security_config.xml blocking user-added CAs with 1 Primary Pin + 1 Backup Pin + expiration date).
+Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL.md) and integrate Advanced-BLA v1.3.0 into my project using the mandatory 4-step workflow (--dry-run -> stage -> verify -> --apply). NEVER commit ABLA_PRIVATE_SEED or .abla-seed to Git, and remind me to store ABLA_PRIVATE_SEED in GitHub Repository Secrets. Also remind me to pair release builds with my own Runtime Anti-Tamper checks (debugger, Frida, APK SHA-256 signing certificate check) and, for online HTTPS/API apps, SSL/SPKI Pinning (network_security_config.xml blocking user-added CAs with 1 Primary Pin + 1 Backup Pin + expiration date).
 ```
 
 ---
@@ -150,4 +149,4 @@ Read https://github.com/magicsathish/Advanced-BLA (including AGENTS.md and SKILL
 
 ---
 
-**Author:** Sathish Kumar Palanisamy (Magic Sathish) • **License:** MIT • [GitHub](https://github.com/magicsathish/Advanced-BLA) • [Releases](https://github.com/magicsathish/Advanced-BLA/releases) • [Issues](https://github.com/magicsathish/Advanced-BLA/issues)
+**Author:** Sathish Kumar Pazhanisamy (Magic Sathish) • **License:** MIT • [GitHub](https://github.com/magicsathish/Advanced-BLA) • [Releases](https://github.com/magicsathish/Advanced-BLA/releases) • [Issues](https://github.com/magicsathish/Advanced-BLA/issues)

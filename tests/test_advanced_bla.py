@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -82,55 +83,68 @@ class TestAdvancedBLA(unittest.TestCase):
             self.assertNotEqual(res.returncode, 0)
             self.assertIn("ERR_GITIGNORE_MISSING", res.stderr)
 
-    def test_opaque_predicate_never_fails_for_bounded_inputs(self):
-        for x in range(0, 40):
-            for y in range(0, 40):
-                sx = x & 0x1FFF
-                sy = y & 0x1FFF
-                lhs = (7 * sx * sx + 6) % 7
-                rhs = (sy * sy) % 7
-                self.assertNotEqual(lhs, rhs)
+    def test_all_opaque_predicate_families_never_fail(self):
+        for p, r in abla.OPAQUE_PREDICATE_FAMILIES:
+            for x in range(0, 30):
+                for y in range(0, 30):
+                    sx = x & 0x1FFF
+                    sy = y & 0x1FFF
+                    lhs = (p * sx * sx + r) % p
+                    rhs = (sy * sy) % p
+                    self.assertNotEqual(lhs, rhs)
 
     def test_polymorphic_seed_divergence_blocks_static_stripper(self):
         d1 = abla.generate_r8_dictionary("seed_alpha_" + "x" * 32, "salt1", count=50)
         d2 = abla.generate_r8_dictionary("seed_beta__" + "y" * 32, "salt1", count=50)
         self.assertNotEqual(d1, d2)
 
-    def test_android_harden_stub_duplicate_keys_shadow_cleanup_and_restore(self):
+    def test_android_harden_randomized_methods_java_escaped_r8_warning_and_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
             proj = Path(tmp)
             pkg_dir = proj / "app/src/main/kotlin/com/magicsathish/demo"
             pkg_dir.mkdir(parents=True)
             (proj / "app/proguard-rules.pro").write_text("-keep class * { *; }\n", encoding="utf-8")
+            # Intentionally disabled R8 minification to test r8MinifyWarning detection
+            (proj / "app/build.gradle.kts").write_text(
+                "android { buildTypes { release { isMinifyEnabled = false } } }\n",
+                encoding="utf-8",
+            )
             main_kt = pkg_dir / "MainActivity.kt"
             main_kt.write_text(
                 'package com.magicsathish.demo\n'
                 'fun ABLA_PROTECT(key: String, value: String): String = value\n'
                 'class MainActivity {\n'
-                '    val ep1 = ABLA_PROTECT("ep", "https://example.com/secret1")\n'
+                '    val ep1 = ABLA_PROTECT("secret_api_key", "https://example.com/secret1")\n'
+                '    val esc = ABLA_PROTECT("quoted_val", "hello \\"world\\"")\n'
                 '}\n',
                 encoding="utf-8",
             )
-            other_kt = pkg_dir / "Other.kt"
-            other_kt.write_text(
-                'package com.magicsathish.demo\n'
-                'class Other {\n'
-                '    val ep2 = ABLA_PROTECT("ep", "https://example.com/secret2")\n'
+            java_file = pkg_dir / "LegacyBridge.java"
+            java_file.write_text(
+                'package com.magicsathish.demo;\n'
+                'public class LegacyBridge {\n'
+                '    String ep2 = ABLA_PROTECT("legacy_ep", "https://example.com/secret2");\n'
                 '}\n',
                 encoding="utf-8",
             )
             env = os.environ.copy()
             env["ABLA_PRIVATE_SEED"] = "TestPrivateSeed_MagicSathish_2026_SecureKey_999"
 
-            subprocess.run(
+            res = subprocess.run(
                 [sys.executable, str(ROOT / "advanced_bla.py"), "harden-android", str(proj), "--apply"],
                 env=env, capture_output=True, text=True, check=True,
             )
+            out_json = json.loads(res.stdout)
+            self.assertIn("r8MinifyWarning", out_json)
+            self.assertEqual(out_json["protectedStringsCount"], 3)
+
             self.assertNotIn("https://example.com/secret1", main_kt.read_text(encoding="utf-8"))
-            self.assertNotIn("https://example.com/secret2", other_kt.read_text(encoding="utf-8"))
+            self.assertNotIn("https://example.com/secret2", java_file.read_text(encoding="utf-8"))
             vault_text = (pkg_dir / "AblaStringVault.kt").read_text(encoding="utf-8")
-            self.assertIn("get_ep()", vault_text)
-            self.assertIn("get_ep_2()", vault_text)
+            # Zero key name leakage & zero brand banner
+            self.assertNotIn("secret_api_key", vault_text)
+            self.assertNotIn("legacy_ep", vault_text)
+            self.assertNotIn("Advanced-BLA", vault_text)
             self.assertIn(".evaluateState(", vault_text)
             self.assertIn("proguard-abla.pro", (proj / "app/proguard-rules.pro").read_text(encoding="utf-8"))
 
@@ -147,16 +161,59 @@ class TestAdvancedBLA(unittest.TestCase):
             )
             self.assertTrue(json.loads(res_res.stdout)["sha256Verified"])
             self.assertIn("ABLA_PROTECT", main_kt.read_text(encoding="utf-8"))
+            self.assertIn("ABLA_PROTECT", java_file.read_text(encoding="utf-8"))
             self.assertFalse((pkg_dir / "AblaStringVault.kt").exists())
             self.assertFalse((proj / ".abla-hardened").exists())
 
-    def test_web_harden_wss_simple_template_regex_json_script_and_idempotent(self):
+    def test_web_full_pack_hides_algorithms_comments_and_executes_utf8(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            js_file = Path(tmp) / "engine.js"
+            js_file.write_text(
+                "// SECRET ALGORITHM COMMENT\n"
+                "/* Multi-line proprietary header */\n"
+                'const MELAKARTAS = ["கனகாங்கி", "தீரசங்கராபரணம்"];\n'
+                "function clusterTamilSyllables(w) { return Array.from(w); }\n"
+                'console.log(MELAKARTAS[1] + ":" + clusterTamilSyllables("அகர").join("-"));\n',
+                encoding="utf-8",
+            )
+            env = os.environ.copy()
+            env["ABLA_PRIVATE_SEED"] = "TestPrivateSeed_MagicSathish_2026_SecureKey_999"
+
+            res = subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(js_file), "--apply"],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertTrue(json.loads(res.stdout)["packRuntime"])
+            hardened = js_file.read_text(encoding="utf-8")
+            for forbidden in [
+                "MELAKARTAS", "clusterTamilSyllables", "SECRET ALGORITHM COMMENT",
+                "proprietary header", "Advanced-BLA", "__abla_", ".invalid", "கனகாங்கி",
+            ]:
+                self.assertNotIn(forbidden, hardened)
+
+            if shutil.which("node"):
+                r_node = subprocess.run(["node", str(js_file)], capture_output=True, text=True, check=True)
+                self.assertEqual(r_node.stdout.strip(), "தீரசங்கராபரணம்:அ-க-ர")
+
+            # Idempotent second run
+            subprocess.run(
+                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(js_file), "--apply"],
+                env=env, capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(hardened, js_file.read_text(encoding="utf-8"))
+
+    def test_web_harden_no_pack_esm_json_script_and_restore(self):
         with tempfile.TemporaryDirectory() as tmp:
             html_file = Path(tmp) / "index.html"
             html_file.write_text(
                 '<!doctype html><html><body>\n'
                 '<script type="application/json">{"url":"https://keep.example.com/data"}</script>\n'
+                '<script type="module">\n'
+                '// strip this module comment\n'
+                'export const modUrl = "https://mod.example.com/v1/api";\n'
+                '</script>\n'
                 '<script data-src="local">\n'
+                "// strip this classic comment\n"
                 "function ABLA_PROTECT(k, v) { return v === undefined ? k : v; }\n"
                 "const u1 = 'https://docs.google.com/forms/d/e/single123/formResponse';\n"
                 'const ws1 = "wss://socket.example.com/v1/stream";\n'
@@ -171,30 +228,28 @@ class TestAdvancedBLA(unittest.TestCase):
             env["ABLA_PRIVATE_SEED"] = "TestPrivateSeed_MagicSathish_2026_SecureKey_999"
 
             subprocess.run(
-                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(html_file), "--apply"],
+                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(html_file), "--no-pack", "--apply"],
                 env=env, capture_output=True, text=True, check=True,
             )
             hardened = html_file.read_text(encoding="utf-8")
             self.assertIn('{"url":"https://keep.example.com/data"}', hardened)
             self.assertIn('`https://keep-tpl.example.com/${u1.length}`', hardened)
             self.assertIn('/["\']/g', hardened)
+            self.assertIn("export const modUrl", hardened)
+            self.assertNotIn("strip this module comment", hardened)
+            self.assertNotIn("strip this classic comment", hardened)
             self.assertNotIn("https://docs.google.com/forms/d/e/single123/formResponse", hardened)
             self.assertNotIn("wss://socket.example.com/v1/stream", hardened)
             self.assertNotIn("https://simple-template.example.com/v1/ping", hardened)
+            self.assertNotIn("https://mod.example.com/v1/api", hardened)
             self.assertNotIn("my_key", hardened)
+            self.assertNotIn("Advanced-BLA", hardened)
 
             r_ver = subprocess.run(
                 [sys.executable, str(ROOT / "advanced_bla.py"), "verify", str(html_file)],
                 env=env, capture_output=True, text=True, check=True,
             )
             self.assertEqual(json.loads(r_ver.stdout)["status"], "PASS")
-
-            # Idempotent second run
-            subprocess.run(
-                [sys.executable, str(ROOT / "advanced_bla.py"), "harden-web", str(html_file), "--apply"],
-                env=env, capture_output=True, text=True, check=True,
-            )
-            self.assertEqual(hardened.count("Advanced-BLA"), html_file.read_text(encoding="utf-8").count("Advanced-BLA"))
 
             # Restore on single-file target
             subprocess.run(

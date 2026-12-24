@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA v1.2.6 — Multi-Seed Automated Anti-Strip & Runtime Equivalence Benchmark
+Advanced-BLA v1.3.0 — Multi-Seed Automated Anti-Strip & Runtime Equivalence Benchmark
 Measures:
 1. R8 dictionary & identifier divergence across 3 fresh CSPRNG 256-bit seeds and vs DEMO_SEED.
-2. Plaintext secret/URL recovery (https://, wss://, simple template URLs, ABLA_PROTECT) in JS & Kotlin.
-3. Hardened JS runtime stdout equivalence under Node.js (when Node.js is installed).
+2. Full-Pack JS algorithm, comment, URL, and brand-fingerprint elimination.
+3. Hardened JS runtime stdout equivalence under Node.js (including UTF-8 Tamil text).
+4. Kotlin Android Vault plaintext & key-name elimination + dynamic shadow entanglement.
 """
 
 from __future__ import annotations
@@ -35,36 +36,39 @@ def run_benchmark() -> dict:
         len(dicts[i] & dicts[j]) for i in range(len(dicts)) for j in range(i + 1, len(dicts))
     )
 
-    # 2. Identifier & Canary Divergence
+    # 2. Identifier Divergence
     id_priv = {
-        abla.derive_ident(seed_primary, "js_dec:salt_v1", 7),
+        abla.derive_ident(seed_primary, "js_dec:salt_v1", 8),
         abla.derive_ident(seed_primary, "fn_pred:salt_v1", 9),
-        abla.derive_ident(seed_primary, "canary:salt_v1", 8),
+        abla.derive_ident(seed_primary, "pk_p:salt_v1", 6),
     }
     id_attk = {
-        abla.derive_ident(seed_attacker, "js_dec:salt_v1", 7),
+        abla.derive_ident(seed_attacker, "js_dec:salt_v1", 8),
         abla.derive_ident(seed_attacker, "fn_pred:salt_v1", 9),
-        abla.derive_ident(seed_attacker, "canary:salt_v1", 8),
+        abla.derive_ident(seed_attacker, "pk_p:salt_v1", 6),
     }
     ident_overlap = len(id_priv & id_attk)
 
-    # 3. JS Plaintext URL/Secret Recovery (https://, wss://, simple template URL, ABLA_PROTECT)
+    # 3. Full-Pack JS Plaintext Secret, Algorithm, Comment & Fingerprint Elimination
     sample_js = (
+        '// Proprietary algorithm comment\n'
+        'const MELAKARTAS = ["கனகாங்கி", "தீரசங்கராபரணம்"];\n'
         'const ep = "https://docs.google.com/forms/d/e/secret_form_123/formResponse";\n'
-        'const ws = `wss://stream.example.invalid/live_feed_99`;\n'
+        'const ws = `wss://stream.example.org/live_feed_99`;\n'
         'const tok = ABLA_PROTECT("api_token", "akm_live_token_987654321");\n'
-        'console.log(ep + "|" + ws + "|" + tok);\n'
+        'console.log(MELAKARTAS[1] + "|" + ep + "|" + ws + "|" + tok);\n'
     )
     url_re = re.compile(r"(?:https|wss)://[^\s\"'`]+")
-    js_before_leaks = len(url_re.findall(sample_js)) + (1 if "akm_live_token_987654321" in sample_js else 0)
+    js_before_leaks = len(url_re.findall(sample_js)) + 3  # URLs + token + algorithm + comment
 
-    hardened_js, enc_count = abla.harden_js_code(sample_js, seed_primary, "salt_v1")
-    js_leaks_after = (
-        (1 if "secret_form_123" in hardened_js else 0)
-        + (1 if "live_feed_99" in hardened_js else 0)
-        + (1 if "akm_live_token_987654321" in hardened_js else 0)
+    hardened_js, enc_count = abla.harden_js_code(sample_js, seed_primary, "salt_v1", pack_runtime=True)
+    js_leaks_after = sum(
+        1 for tok in [
+            "secret_form_123", "live_feed_99", "akm_live_token_987654321",
+            "MELAKARTAS", "Proprietary algorithm", "Advanced-BLA", "__abla_", ".invalid",
+        ]
+        if tok in hardened_js
     )
-    synthetic_canaries_injected = hardened_js.count(".invalid/v1/auth")
 
     # 4. Node.js Runtime Equivalence Check
     runtime_equiv = None
@@ -75,20 +79,25 @@ def run_benchmark() -> dict:
         res = subprocess.run(["node", tpath], capture_output=True, text=True, check=True)
         os.unlink(tpath)
         expected = (
+            "தீரசங்கராபரணம்|"
             "https://docs.google.com/forms/d/e/secret_form_123/formResponse|"
-            "wss://stream.example.invalid/live_feed_99|"
+            "wss://stream.example.org/live_feed_99|"
             "akm_live_token_987654321"
         )
         runtime_equiv = (res.stdout.strip() == expected)
 
-    # 5. Kotlin Android Vault Plaintext Recovery
+    # 5. Kotlin Android Vault Plaintext & Key-Name Recovery
     vault_kt, shadow_kt, shadow_cls, _ = abla.build_kotlin_vault(
         "com.magicsathish.bench",
         seed_primary,
         "salt_v1",
-        [("form_ep", "https://docs.google.com/forms/d/e/secret_form_123/formResponse")],
+        [("secret_form_ep", "https://docs.google.com/forms/d/e/secret_form_123/formResponse")],
     )
-    kt_leaks_after = 1 if "secret_form_123" in vault_kt else 0
+    kt_leaks_after = (
+        (1 if "secret_form_123" in vault_kt else 0)
+        + (1 if "secret_form_ep" in vault_kt else 0)
+        + (1 if "Advanced-BLA" in vault_kt else 0)
+    )
     shadow_invoked = f"{shadow_cls}.evaluateState" in vault_kt and "fun evaluateState" in shadow_kt
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
@@ -100,13 +109,12 @@ def run_benchmark() -> dict:
         "r8DictionaryOverlapWithPublicSeed": max_overlap_vs_public,
         "maxPairwiseR8OverlapAcrossCsprngSeeds": max_pairwise_overlap,
         "identifierOverlapWithPublicSeed": ident_overlap,
-        "jsPlaintextSecretsBefore": js_before_leaks,
-        "jsPlaintextSecretsAfter": js_leaks_after,
-        "jsEncryptedCount": enc_count,
-        "syntheticCanariesInjected": synthetic_canaries_injected,
+        "jsPlaintextLeaksBefore": js_before_leaks,
+        "jsPlaintextLeaksAfter": js_leaks_after,
+        "jsEncryptedLiteralsCount": enc_count,
+        "jsFullPackEnabled": True,
         "jsNodeRuntimeEquivalence": runtime_equiv,
-        "kotlinPlaintextSecretsBefore": 1,
-        "kotlinPlaintextSecretsAfter": kt_leaks_after,
+        "kotlinPlaintextAndKeyNameLeaksAfter": kt_leaks_after,
         "kotlinShadowEntangled": shadow_invoked,
         "sizeOverheadRatioJS": round(len(hardened_js) / len(sample_js), 2),
         "elapsedMs": elapsed_ms,
