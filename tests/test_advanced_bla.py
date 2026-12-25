@@ -316,5 +316,71 @@ class TestAdvancedBLA(unittest.TestCase):
             self.assertEqual(json.loads(res_ok.stdout)["status"], "RESTORED")
 
 
+
+    def test_js_escaped_quotes_and_prepack_gate(self):
+        """v1.3.1 regression: escaped quotes in JS ABLA_PROTECT decode accurately & pre-pack gate blocks survivors."""
+        import shutil
+        has_node = shutil.which("node") is not None
+        seed = "test_seed_v131_escape_9a8b7c6d5e4f3a2b1c0d"
+        js_src = (
+            'const a = ABLA_PROTECT("esc1", "hello \\"secret\\" world");\n'
+            "const b = ABLA_PROTECT('esc2', 'it\\'s \\\\safe\\\\ line\\nnext');\n"
+            "console.log(JSON.stringify({a: a, b: b}));\n"
+        )
+        # Full-Pack mode
+        packed, count = abla.harden_js_code(js_src, seed, "salt131a", encrypt_urls=False, pack_runtime=True)
+        self.assertEqual(count, 2)
+        self.assertNotIn("secret", packed)
+        self.assertNotIn("ABLA_PROTECT(", packed)
+        # --no-pack mode
+        unpacked, count2 = abla.harden_js_code(js_src, seed, "salt131b", encrypt_urls=False, pack_runtime=False)
+        self.assertEqual(count2, 2)
+        self.assertNotIn("secret", unpacked)
+        self.assertNotIn("ABLA_PROTECT(", unpacked)
+
+        if has_node:
+            for code in (packed, unpacked):
+                res = subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True)
+                data = json.loads(res.stdout.strip())
+                self.assertEqual(data["a"], 'hello "secret" world')
+                self.assertEqual(data["b"], "it's \\safe\\ line\nnext")
+
+        # Malformed unreplaced ABLA_PROTECT call MUST fail pre-pack gate even in Full-Pack mode
+        bad_js = 'const x = ABLA_PROTECT("unterminated_key", getDynamic());\n'
+        with self.assertRaises(abla.AblaError) as ctx:
+            abla.harden_js_code(bad_js, seed, "salt131c", encrypt_urls=False, pack_runtime=True)
+        self.assertEqual(ctx.exception.code, "ERR_VERIFY_GATE_FAILED")
+        self.assertIn("PLAINTEXT_ABLA_PROTECT_SURVIVOR", ctx.exception.message)
+
+
+
+    def test_string_literal_containing_abla_protect_not_false_positive(self):
+        """v1.3.2 regression: literal text ABLA_PROTECT(...) inside JS strings/templates does not false-positive."""
+        import shutil
+        has_node = shutil.which("node") is not None
+        seed = "test_seed_v132_token_gate_7f6e5d4c3b2a1908"
+        js_src = (
+            """const help1 = 'See ABLA_PROTECT("a","b") in the docs for usage.';\n"""
+            'const help2 = `Docs example: ABLA_PROTECT("x", "y")`;\n'
+            'const realSecret = ABLA_PROTECT("tok", "real\\"secret\\"\\nline2");\n'
+            'console.log(JSON.stringify({help1: help1, help2: help2, realSecret: realSecret}));\n'
+        )
+        for pack_mode in (True, False):
+            out_code, count = abla.harden_js_code(js_src, seed, "salt132", encrypt_urls=False, pack_runtime=pack_mode)
+            self.assertEqual(count, 1)
+            self.assertNotIn("real\\\"secret", out_code)
+            with tempfile.TemporaryDirectory() as td:
+                js_file = Path(td) / "app.js"
+                js_file.write_text(out_code, encoding="utf-8")
+                errs = abla.verify_directory(Path(td), seed_check=seed)
+                self.assertEqual(errs, [], f"Unexpected verify errors in pack_mode={pack_mode}: {errs}")
+            if has_node:
+                res = subprocess.run(["node", "-e", out_code], capture_output=True, text=True, check=True)
+                data = json.loads(res.stdout.strip())
+                self.assertEqual(data["help1"], 'See ABLA_PROTECT("a","b") in the docs for usage.')
+                self.assertEqual(data["help2"], 'Docs example: ABLA_PROTECT("x", "y")')
+                self.assertEqual(data["realSecret"], 'real"secret"\nline2')
+
+
 if __name__ == "__main__":
     unittest.main()

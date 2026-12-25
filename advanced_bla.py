@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA (Advanced Blind LLM Agents) v1.3.0
+Advanced-BLA (Advanced Blind LLM Agents) v1.3.2.1
 Polymorphic Blue Defense Shield for Android (Kotlin/Java/R8/APK) & Web (Single-HTML/JS).
 Pure Python 3 Stdlib — Zero external runtime dependencies.
 
@@ -28,7 +28,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-VERSION = "1.3.0"
+VERSION = "1.3.2.1"
 MIN_SEED_LEN = 32
 DEMO_SEED = "ABLA_INSECURE_DEMO_SEED_DO_NOT_SHIP_IN_PRODUCTION_2026"
 BACKUP_DIR = ".abla-backup"
@@ -166,6 +166,29 @@ def _unescape_java_kotlin_string(raw: str) -> str:
         ch = m.group(1)
         return {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\", "'": "'"}.get(ch, ch)
     return re.sub(r'\\([nrt"\\\'])', _repl, raw)
+
+
+def _unescape_js_string(raw: str) -> str:
+    r"""Unescapes standard JavaScript string literal escapes (\\, \", \', \n, \r, \t, \b, \f, \v, \0, \xHH, \uHHHH, \u{H...})."""
+    simple = {
+        "n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "v": "\v",
+        "0": "\0", '"': '"', "'": "'", "\\": "\\",
+    }
+    def _repl(m: re.Match) -> str:
+        if m.group(1) is not None:
+            return chr(int(m.group(1), 16))
+        if m.group(2) is not None:
+            return chr(int(m.group(2), 16))
+        if m.group(3) is not None:
+            return chr(int(m.group(3), 16))
+        ch = m.group(4)
+        return simple.get(ch, ch)
+    return re.sub(
+        r'\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|(.))',
+        _repl,
+        raw,
+        flags=re.DOTALL,
+    )
 
 
 def cmd_init_seed(args: argparse.Namespace) -> int:
@@ -742,7 +765,7 @@ def harden_js_code(
     pack_runtime: bool = True,
 ) -> Tuple[str, int]:
     """
-    Token-aware JS hardening (v1.3.0):
+    Token-aware JS hardening (v1.3.2.1):
     - Idempotent via neutral marker (zero brand banner in output)
     - Strips ALL // and /* */ comments & minifies whitespace
     - Encrypts single/double/template ABLA_PROTECT(...) and https:// / wss:// URLs with seed-derived dynamic math
@@ -767,10 +790,11 @@ def harden_js_code(
     cleaned = strip_js_comments_and_minify(js_text)
 
     out: List[str] = []
+    unresolved_protect = False
     i = 0
     n = len(cleaned)
     protect_call_re = re.compile(
-        r'ABLA_PROTECT\(\s*(?:(?:"[^"\\]*"|\'[^\'\\]*\')\s*,\s*)?(?:"([^"\\]+)"|\'([^\'\\]+)\')\s*\)'
+        r'ABLA_PROTECT\(\s*(?:(?:"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\')\s*,\s*)?(?:"((?:[^"\\]|\\.)+)"|\'((?:[^\'\\]|\\.)+)\')\s*\)'
     )
 
     while i < n:
@@ -800,14 +824,16 @@ def harden_js_code(
             out.append(cleaned[i:end_t])
             i = end_t
             continue
-        if cleaned.startswith("ABLA_PROTECT(", i):
+        if cleaned.startswith("ABLA_PROTECT(", i) and not _is_abla_protect_decl_or_member(cleaned, i):
             m = protect_call_re.match(cleaned, i)
             if m:
-                val = m.group(1) if m.group(1) is not None else m.group(2)
+                raw_val = m.group(1) if m.group(1) is not None else m.group(2)
+                val = _unescape_js_string(raw_val)
                 replacements += 1
                 out.append(encode_literal(val, replacements))
                 i = m.end()
                 continue
+            unresolved_protect = True
         if ch in ('"', "'"):
             quote = ch
             j = i + 1
@@ -855,6 +881,13 @@ def harden_js_code(
         assembled = runtime_header + body_code
     else:
         assembled = body_code
+
+    if unresolved_protect:
+        raise AblaError(
+            "ERR_VERIFY_GATE_FAILED",
+            "PLAINTEXT_ABLA_PROTECT_SURVIVOR: Unreplaced ABLA_PROTECT call in pre-pack JS payload",
+            exit_code=1,
+        )
 
     if pack_runtime:
         return pack_js_runtime(assembled, seed, build_salt), replacements
@@ -1099,6 +1132,57 @@ def check_balanced_braces(text: str, is_js: bool = False) -> bool:
     return len(stack) == 0
 
 
+def _is_abla_protect_decl_or_member(text: str, idx: int) -> bool:
+    """Returns True if ABLA_PROTECT( at idx is part of a longer identifier, property access, or stub declaration."""
+    if idx > 0 and (text[idx - 1].isalnum() or text[idx - 1] in ("_", "$", ".")):
+        return True
+    prefix = text[max(0, idx - 24):idx].rstrip()
+    if re.search(r'(?:^|[^A-Za-z0-9_$])(?:function|fun)$', prefix):
+        return True
+    return False
+
+
+def _has_unresolved_abla_protect_call(text: str, is_js: bool = False) -> bool:
+    """Token-aware scanner for unresolved ABLA_PROTECT(...) calls outside strings, comments, regexes, and templates."""
+    in_str: Optional[str] = None
+    escape = False
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if in_str:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == in_str:
+                in_str = None
+            i += 1
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            nl = text.find("\n", i)
+            i = nl if nl != -1 else n
+            continue
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end = text.find("*/", i + 2)
+            i = end + 2 if end != -1 else n
+            continue
+        if is_js and ch == "/" and _is_regex_start(text, i):
+            i = _scan_regex_end(text, i)
+            continue
+        if is_js and ch == "`":
+            i = _scan_template_literal_end(text, i)
+            continue
+        if ch in ('"', "'"):
+            in_str = ch
+            i += 1
+            continue
+        if text.startswith("ABLA_PROTECT(", i) and not _is_abla_protect_decl_or_member(text, i):
+            return True
+        i += 1
+    return False
+
+
 def _node_syntax_check(js_code: str, is_module: bool = False) -> Optional[str]:
     """Runs Node.js syntax check supporting both classic JS and ES modules."""
     if is_module:
@@ -1138,13 +1222,14 @@ def verify_directory(target: Path, seed_check: Optional[str] = None) -> List[str
             errors.append(f"SECRET_LEAK: ABLA_PRIVATE_SEED found in {f}")
         if DEMO_SEED in text:
             errors.append(f"DEMO_SEED_LEAK: Demo seed found in {f}")
-        if ABLA_PROTECT_CALL_RE.search(text):
-            errors.append(f"PLAINTEXT_ABLA_PROTECT_SURVIVOR: Unreplaced ABLA_PROTECT call in {f}")
-
         if ext in {".kt", ".java"}:
+            if _has_unresolved_abla_protect_call(text, is_js=False):
+                errors.append(f"PLAINTEXT_ABLA_PROTECT_SURVIVOR: Unreplaced ABLA_PROTECT call in {f}")
             if not check_balanced_braces(text, is_js=False):
                 errors.append(f"ANDROID_PARITY_FAIL: {f}")
         elif ext == ".js":
+            if _has_unresolved_abla_protect_call(text, is_js=True):
+                errors.append(f"PLAINTEXT_ABLA_PROTECT_SURVIVOR: Unreplaced ABLA_PROTECT call in {f}")
             if not check_balanced_braces(text, is_js=True):
                 errors.append(f"JS_PARITY_FAIL: {f}")
             elif has_node:
@@ -1159,6 +1244,8 @@ def verify_directory(target: Path, seed_check: Optional[str] = None) -> List[str
             except Exception as exc:
                 errors.append(f"HTML_PARSE_FAIL ({f}): {exc}")
             for idx, (_, _, sc, is_mod) in enumerate(parser.script_spans):
+                if _has_unresolved_abla_protect_call(sc, is_js=True):
+                    errors.append(f"PLAINTEXT_ABLA_PROTECT_SURVIVOR: Unreplaced ABLA_PROTECT call in {f} script#{idx}")
                 if not check_balanced_braces(sc, is_js=True):
                     errors.append(f"HTML_SCRIPT_PARITY_FAIL ({f} script#{idx})")
                 elif has_node:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Advanced-BLA v1.3.0 — Multi-Seed Automated Anti-Strip & Runtime Equivalence Benchmark
+Advanced-BLA v1.3.2.1 — Multi-Seed Automated Anti-Strip & Runtime Equivalence Benchmark
 Measures:
 1. R8 dictionary & identifier divergence across 3 fresh CSPRNG 256-bit seeds and vs DEMO_SEED.
 2. Full-Pack JS algorithm, comment, URL, and brand-fingerprint elimination.

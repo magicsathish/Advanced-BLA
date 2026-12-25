@@ -1,9 +1,9 @@
 ---
 name: advanced-bla
-description: Polymorphic Blue Defense Shield (v1.3.0) for Android (Kotlin/R8/APK) and Web (Single-HTML/JS). Enforces private per-build seeds (ABLA_PRIVATE_SEED) to defeat static anti-bla-style strippers, with a mandatory pre-apply Verify Gate and runtime anti-tamper / SSL pinning guidance.
+description: Polymorphic Blue Defense Shield (v1.3.2.1) for Android (Kotlin/R8/APK) and Web (Single-HTML/JS). Enforces private per-build seeds (ABLA_PRIVATE_SEED) to defeat static anti-bla-style strippers, with a mandatory pre-apply Verify Gate and runtime anti-tamper / SSL pinning guidance.
 ---
 
-# Advanced-BLA Skill Instructions (v1.3.0)
+# Advanced-BLA Skill Instructions (v1.3.2.1)
 
 Use this skill when hardening software you own or are authorized to modify against automated AI reverse-engineering agents (REA) and static strippers.
 
